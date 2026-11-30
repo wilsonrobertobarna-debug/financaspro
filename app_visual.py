@@ -2842,7 +2842,7 @@ elif "Pendências" in aba:
                     [""] + bancos_pagamento_disponiveis,
                     key="banco_origem_pagamento_pend"
                 )
-
+        "<div style='height: 12px;'></div>", unsafe_allow_html=True)
         if st.button("✅ BAIXAR SELECIONADOS", key="btn_baixa_final"):
                 
                 # --- IDENTIFICAÇÃO DE CARTÃO DE CRÉDITO NAS PENDÊNCIAS SELECIONADAS ---
