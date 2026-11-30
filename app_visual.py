@@ -4938,10 +4938,6 @@ if aba == "📊 Análises & Configurações":
 
     st.divider()
     
-    # =========================================================================
-    # 1. GRÁFICO: EVOLUÇÃO DO SALDO ACUMULADO
-    # =========================================================================
-    st.subheader("📈 Evolução do Saldo Acumulado")
 
     # =========================================================================
     # 1. GRÁFICO: EVOLUÇÃO DO SALDO ACUMULADO
