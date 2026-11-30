@@ -4937,51 +4937,63 @@ if aba == "📊 Análises & Configurações":
         st.markdown(f"🚗 **Subtotal T-Cross + Moto Lead (BRL):** R$ {saldo_veiculos_brl:,.2f}")
 
     st.divider()
-
+    
     # =========================================================================
     # 1. GRÁFICO: EVOLUÇÃO DO SALDO ACUMULADO
     # =========================================================================
     st.subheader("📈 Evolução do Saldo Acumulado")
-    
+
     # Certifique-se de que o df_base não está vazio
     if 'df_base' in locals() and not df_base.empty:
+        import plotly.express as px
+
         # CONVERSÃO ESSENCIAL: Garante que DT seja data e V_Num seja número
-        df_base['DT'] = pd.to_datetime(df_base['DT'], format='%d/%m/%Y', errors='coerce')
+        if not pd.api.types.is_datetime64_any_dtype(df_base['DT']):
+            df_base['DT'] = pd.to_datetime(df_base['DT'], format='%d/%m/%Y', errors='coerce')
         df_base['V_Num'] = pd.to_numeric(df_base['V_Num'], errors='coerce').fillna(0)
-        
-        # Filtra apenas o que está PAGO e ordena cronologicamente
-        df_saldo_dia = df_base[df_base['Status'] == 'Pago'].sort_values('DT').copy()
-        
-        if not df_saldo_dia.empty:
-            # Aplica o sinal positivo para receitas e negativo para despesas
-            df_saldo_dia['Valor_Com_Sinal'] = df_saldo_dia.apply(
-                lambda x: x['V_Num'] if x['Tipo'] in ['Receita', 'Rendimento'] else -x['V_Num'], axis=1
+
+        hoje = pd.Timestamp.today().normalize()
+        tipos_positivos = ['Receita', 'Rendimento']
+        tipos_negativos = ['Despesa', 'Gasto', 'Saída']
+
+        # Filtra apenas o que está PAGO, com data válida até HOJE e em tipos de receita/despesa
+        df_base_pago = df_base[
+            (df_base['Status'] == 'Pago') &
+            (df_base['DT'].notna()) &
+            (df_base['DT'] <= hoje) &
+            (df_base['Tipo'].isin(tipos_positivos + tipos_negativos))
+        ].copy()
+
+        if not df_base_pago.empty:
+            df_base_pago['Valor_Com_Sinal'] = df_base_pago.apply(
+                lambda x: x['V_Num'] if x['Tipo'] in tipos_positivos else -x['V_Num'],
+                axis=1
             )
-            
-            # Agrupa por data real (DT)
-            df_saldo_dia = df_saldo_dia.groupby('DT')['Valor_Com_Sinal'].sum().reset_index()
-            
-            # Calcula o Saldo Acumulado (soma cumulativa)
+
+            # Agrupa por data real (DT) e calcula a soma cumulativa
+            df_saldo_dia = (
+                df_base_pago.groupby('DT', as_index=False)['Valor_Com_Sinal']
+                .sum()
+                .sort_values('DT')
+            )
             df_saldo_dia['Saldo_Acumulado'] = df_saldo_dia['Valor_Com_Sinal'].cumsum()
-            
-            # Cria o gráfico
-            import plotly.express as px
+
+            # Cria o gráfico mantendo o layout congelado
             fig_acum = px.line(
-                df_saldo_dia, 
-                x='DT', 
-                y='Saldo_Acumulado', 
-                title="Progresso do Patrimônio Acumulado no Tempo", 
+                df_saldo_dia,
+                x='DT',
+                y='Saldo_Acumulado',
+                title="Progresso do Patrimônio Acumulado no Tempo",
                 markers=True
             )
-            
-            # Ajusta layout para melhor leitura
+
             fig_acum.update_layout(height=350, margin=dict(l=20, r=20, t=50, b=20))
             fig_acum.update_xaxes(title="Data", tickformat="%d/%m/%Y")
             fig_acum.update_yaxes(title="Saldo (R$)")
-            
+
             # TRAVA O GRÁFICO (CONGELADO): Remove interações de zoom, pan e toque
             st.plotly_chart(
-                fig_acum, 
+                fig_acum,
                 use_container_width=True,
                 config={
                     'staticPlot': True,
@@ -4993,31 +5005,30 @@ if aba == "📊 Análises & Configurações":
                 # Mostra os dias com maior impacto negativo no saldo
                 df_dias_queda = df_saldo_dia.sort_values('Valor_Com_Sinal').head(10).copy()
                 df_dias_queda['DT'] = df_dias_queda['DT'].dt.strftime('%d/%m/%Y')
-                
-                st.caption("Top 10 dias com maior queda no saldo acumulado (apenas 'Pago'):")
+
+                st.caption("Top 10 dias com maior queda no saldo acumulado (pagos até hoje):")
                 st.dataframe(
                     df_dias_queda[['DT', 'Valor_Com_Sinal', 'Saldo_Acumulado']],
                     hide_index=True,
                     use_container_width=True
                 )
-                
+
                 # Mostra os lançamentos individuais pagos que mais pesaram
-                df_auditoria = df_base[df_base['Status'] == 'Pago'].copy()
-                df_auditoria['Valor_Com_Sinal'] = df_auditoria.apply(
-                    lambda x: x['V_Num'] if x['Tipo'] in ['Receita', 'Rendimento'] else -x['V_Num'], axis=1
-                )
-                cols_disp = [c for c in ['ID', 'DT', 'Tipo', 'Beneficiário', 'Descrição', 'Valor_Com_Sinal'] if c in df_auditoria.columns]
-                df_auditoria = df_auditoria.sort_values('Valor_Com_Sinal').head(15)
+                cols_disp = [
+                    c for c in ['ID', 'DT', 'Tipo', 'Beneficiário', 'Descrição', 'Valor_Com_Sinal']
+                    if c in df_base_pago.columns
+                ]
+                df_auditoria = df_base_pago.sort_values('Valor_Com_Sinal').head(15).copy()
                 df_auditoria['DT'] = df_auditoria['DT'].dt.strftime('%d/%m/%Y')
-                
-                st.caption("Top 15 maiores saídas individuais ('Pago') na base:")
+
+                st.caption("Top 15 maiores saídas individuais ('Pago' até hoje):")
                 st.dataframe(
                     df_auditoria[cols_disp],
                     hide_index=True,
                     use_container_width=True
                 )
         else:
-            st.info("Não há lançamentos marcados como 'Pago' para exibir o gráfico.")
+            st.info("Não há lançamentos marcados como 'Pago' até a data de hoje para exibir o gráfico.")
     else:
         st.warning("A base de dados está vazia.")
 
