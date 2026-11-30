@@ -4943,6 +4943,11 @@ if aba == "📊 Análises & Configurações":
     # =========================================================================
     st.subheader("📈 Evolução do Saldo Acumulado")
 
+    # =========================================================================
+    # 1. GRÁFICO: EVOLUÇÃO DO SALDO ACUMULADO
+    # =========================================================================
+    st.subheader("📈 Evolução do Saldo Acumulado")
+
     # Certifique-se de que o df_base não está vazio
     if 'df_base' in locals() and not df_base.empty:
         import plotly.express as px
@@ -5000,40 +5005,12 @@ if aba == "📊 Análises & Configurações":
                     'displayModeBar': False
                 }
             )
-
-            with st.expander("🔍 Auditar variação do saldo (tirar prova real)", expanded=False):
-                # Mostra os dias com maior impacto negativo no saldo
-                df_dias_queda = df_saldo_dia.sort_values('Valor_Com_Sinal').head(10).copy()
-                df_dias_queda['DT'] = df_dias_queda['DT'].dt.strftime('%d/%m/%Y')
-
-                st.caption("Top 10 dias com maior queda no saldo acumulado (pagos até hoje):")
-                st.dataframe(
-                    df_dias_queda[['DT', 'Valor_Com_Sinal', 'Saldo_Acumulado']],
-                    hide_index=True,
-                    use_container_width=True
-                )
-
-                # Mostra os lançamentos individuais pagos que mais pesaram
-                cols_disp = [
-                    c for c in ['ID', 'DT', 'Tipo', 'Beneficiário', 'Descrição', 'Valor_Com_Sinal']
-                    if c in df_base_pago.columns
-                ]
-                df_auditoria = df_base_pago.sort_values('Valor_Com_Sinal').head(15).copy()
-                df_auditoria['DT'] = df_auditoria['DT'].dt.strftime('%d/%m/%Y')
-
-                st.caption("Top 15 maiores saídas individuais ('Pago' até hoje):")
-                st.dataframe(
-                    df_auditoria[cols_disp],
-                    hide_index=True,
-                    use_container_width=True
-                )
         else:
             st.info("Não há lançamentos marcados como 'Pago' até a data de hoje para exibir o gráfico.")
     else:
         st.warning("A base de dados está vazia.")
 
     st.divider()
-
     
     # 2. COMPARATIVO: MÊS ATUAL VS MÊS ANTERIOR
     # Tratamento de segurança para evitar erro de dados vazios ou corrompidos
