@@ -4988,6 +4988,34 @@ if aba == "📊 Análises & Configurações":
                     'displayModeBar': False
                 }
             )
+
+            with st.expander("🔍 Auditar variação do saldo (tirar prova real)", expanded=False):
+                # Mostra os dias com maior impacto negativo no saldo
+                df_dias_queda = df_saldo_dia.sort_values('Valor_Com_Sinal').head(10).copy()
+                df_dias_queda['DT'] = df_dias_queda['DT'].dt.strftime('%d/%m/%Y')
+                
+                st.caption("Top 10 dias com maior queda no saldo acumulado (apenas 'Pago'):")
+                st.dataframe(
+                    df_dias_queda[['DT', 'Valor_Com_Sinal', 'Saldo_Acumulado']],
+                    hide_index=True,
+                    use_container_width=True
+                )
+                
+                # Mostra os lançamentos individuais pagos que mais pesaram
+                df_auditoria = df_base[df_base['Status'] == 'Pago'].copy()
+                df_auditoria['Valor_Com_Sinal'] = df_auditoria.apply(
+                    lambda x: x['V_Num'] if x['Tipo'] in ['Receita', 'Rendimento'] else -x['V_Num'], axis=1
+                )
+                cols_disp = [c for c in ['ID', 'DT', 'Tipo', 'Beneficiário', 'Descrição', 'Valor_Com_Sinal'] if c in df_auditoria.columns]
+                df_auditoria = df_auditoria.sort_values('Valor_Com_Sinal').head(15)
+                df_auditoria['DT'] = df_auditoria['DT'].dt.strftime('%d/%m/%Y')
+                
+                st.caption("Top 15 maiores saídas individuais ('Pago') na base:")
+                st.dataframe(
+                    df_auditoria[cols_disp],
+                    hide_index=True,
+                    use_container_width=True
+                )
         else:
             st.info("Não há lançamentos marcados como 'Pago' para exibir o gráfico.")
     else:
