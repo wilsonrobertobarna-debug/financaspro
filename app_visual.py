@@ -4402,7 +4402,7 @@ if aba == "📋 Relatório PDF":
             st.error(f"Erro ao gerar o PDF: {e}")
    
 
-   # =========================================================================
+    # =========================================================================
     # 7. EXIBIÇÃO DA TABELA NA TELA COM OS MESMOS FILTROS (VISUAL LIMPO)
     # =========================================================================
     st.markdown("### 🔍 Lançamentos Filtrados")
@@ -4456,8 +4456,42 @@ if aba == "📋 Relatório PDF":
     if modo_geral_tela and 'Categoria' in df_tela.columns:
         df_tela = df_tela[~df_tela['Categoria'].astype(str).str.upper().str.contains("TRANSFERÊNCIA|TRANSFERENCIA", na=False)]
 
-    # Padroniza colunas, Beneficiário e ordenação (mantém ordem crescente como você tinha aqui)
-    df_tela_limpo = formatar_tabela_padrao(df_tela, ordem_decrescente=False)
+    # --- PADRONIZAÇÃO DE BENEFICIÁRIO, ORDENAÇÃO E COLUNAS (PADRÃO LANÇAMENTOS DO MÊS) ---
+    col_ben_pad = next(
+        (c for c in ['Beneficiário', 'Beneficiario', 'Favorecido', 'BENEFICIÁRIO', 'BENEFICIARIO', 'FAVORECIDO'] if c in df_tela.columns),
+        None
+    )
+    if col_ben_pad:
+        df_tela['Beneficiário_Padrao'] = df_tela[col_ben_pad].fillna('').astype(str).str.strip()
+    else:
+        df_tela['Beneficiário_Padrao'] = ''
+
+    cols_ord = []
+    asc_ord = []
+    cols_temp = []
+
+    if 'Vencimento' in df_tela.columns:
+        df_tela['_DT_ORD'] = pd.to_datetime(df_tela['Vencimento'], format='%d/%m/%Y', errors='coerce')
+        cols_ord.append('_DT_ORD')
+        asc_ord.append(True)
+        cols_temp.append('_DT_ORD')
+
+    if 'ID' in df_tela.columns:
+        df_tela['_ID_ORD'] = pd.to_numeric(df_tela['ID'], errors='coerce')
+        cols_ord.append('_ID_ORD')
+        asc_ord.append(True)
+        cols_temp.append('_ID_ORD')
+
+    if cols_ord:
+        df_tela = df_tela.sort_values(by=cols_ord, ascending=asc_ord, na_position='last')
+        df_tela = df_tela.drop(columns=cols_temp)
+
+    ordem_oficial = [
+        'ID', 'Vencimento', 'Beneficiário_Padrao', 'Descrição',
+        'Valor', 'Categoria', 'Banco', 'Status', 'Tipo'
+    ]
+    cols_existentes = [c for c in ordem_oficial if c in df_tela.columns]
+    df_tela_limpo = df_tela[cols_existentes].rename(columns={'Beneficiário_Padrao': 'Beneficiário'})
 
     # Exibe os dados e os totais logo abaixo
     if not df_tela_limpo.empty:
