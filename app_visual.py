@@ -4495,7 +4495,22 @@ if aba == "📋 Relatório PDF":
 
     # Exibe os dados e os totais logo abaixo
     if not df_tela_limpo.empty:
-        st.dataframe(df_tela_limpo, use_container_width=True, hide_index=True)
+        st.dataframe(
+            df_tela_limpo,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "ID": st.column_config.NumberColumn("ID", width=55),
+                "Vencimento": st.column_config.TextColumn("Vencimento", width=85),
+                "Beneficiário": st.column_config.TextColumn("Beneficiário", width="medium"),
+                "Descrição": st.column_config.TextColumn("Descrição", width=180),
+                "Valor": st.column_config.TextColumn("Valor", width="small"),
+                "Categoria": st.column_config.TextColumn("Categoria", width="medium"),
+                "Banco": st.column_config.TextColumn("Banco", width="small"),
+                "Status": st.column_config.TextColumn("Status", width="small"),
+                "Tipo": st.column_config.TextColumn("Tipo", width="small"),
+            }
+        )
         
         # --- CÁLCULO IDÊNTICO AO PDF PARA O SALDO ANTERIOR / ABERTURA ---
         saldo_anterior = 0.0
