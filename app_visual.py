@@ -1630,6 +1630,11 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
             desc_atual_str = str(item.get('Descrição', ''))
             eh_transf = ("Transferência" in tipo_atual_str) or ("TR:" in desc_atual_str) or ("TR (" in desc_atual_str)
 
+            # Beneficiário atual do item (para transferência, usa "Titular" se estiver vazio)
+            benef_item_bruto = str(item.get('Beneficiário', item.get('Beneficiario', ''))).strip()
+            if benef_item_bruto in ("", "N/D", "nan", "None"):
+                benef_item_bruto = "Titular" if eh_transf else ""
+
             # Coleta todos os beneficiários únicos já cadastrados na base
             beneficiarios_existentes = []
             if 'Beneficiário' in df_base.columns:
@@ -1638,7 +1643,7 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                 beneficiarios_existentes = df_base['Beneficiario'].dropna().astype(str).str.strip().unique().tolist()
             
             beneficiarios_existentes = sorted([b for b in beneficiarios_existentes if b and b != 'N/D'])
-            val_benef_atual = "" if eh_transf else str(item.get('Beneficiário', item.get('Beneficiario', ''))).strip()
+            val_benef_atual = "" if eh_transf else benef_item_bruto
             
             if val_benef_atual and val_benef_atual not in beneficiarios_existentes:
                 beneficiarios_existentes.insert(0, val_benef_atual)
@@ -1659,9 +1664,14 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                 
                 # --- CAMPOS DINÂMICOS CONFORME O TIPO DE LANÇAMENTO ---
                 if eh_transf:
-                  
+                    benef_transf_exibicao = benef_item_bruto or "Titular"
+
                     # MODO TRANSFERÊNCIA: Mostra um resumo claro de origem/destino e libera Data e Valor
-                    st.info(f"🔄 **Editando Transferência**\n\n*{item.get('Descrição', '')}*\n* De: **{item.get('Banco', '')}** | Valor original: **R$ {item.get('Valor', '')}**")
+                    st.info(
+                        f"🔄 **Editando Transferência**\n\n"
+                        f"*{item.get('Descrição', '')}*\n"
+                        f"* De: **{item.get('Banco', '')}** | Beneficiário: **{benef_transf_exibicao}** | Valor original: **R$ {item.get('Valor', '')}**"
+                    )
                     
                     st.markdown("")
                     ed_dat = st.date_input("Alterar Vencimento:", value=data_atual_dt, format="DD/MM/YYYY", key=f"ed_dat_{item_id}")
@@ -1669,9 +1679,9 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     st.markdown("")
                     ed_val = st.number_input("Alterar Valor:", value=float(item['V_Num']), step=0.01, format="%.2f", key=f"ed_val_{item_id}")
                     
-                    # Variáveis fixas para transferência
+                    # Variáveis fixas para transferência (preservando o beneficiário da transferência)
                     ed_desc = item['Descrição']
-                    ed_benef = ""
+                    ed_benef = benef_transf_exibicao
                     val_cat = str(item.get('Categoria', ''))
                     val_tipo = str(item.get('Tipo', ''))
                     val_bnc = str(item.get('Banco', ''))
@@ -1761,7 +1771,7 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     todos_registros = ws_base.get_all_values()
                     linhas_para_atualizar = []
                     
-                    # Se for transferência, precisamos achar AS DUAS PONTAS (mesma descrição e data, mas bancos/tipos opostos)
+                    # Se for transferência, precisamos achar AS DUAS PONTAS (mesma descrição e valor)
                     # Se for normal, acha apenas pelo ID exato
                     for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
                         try:
@@ -1770,12 +1780,10 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                                 if row_id == id_alvo:
                                     linhas_para_atualizar.append(idx_linha)
                                     
-                                # Se for transferência, procura também a linha irmã (mesma descrição, mesmo valor e data)
+                                # Se for transferência, procura também a linha irmã (mesma descrição e mesmo valor)
                                 if eh_transf and len(row_values) >= 3:
                                     if row_values[2] == item.get('Descrição', ''):
-                                        # Verifica se é a outra ponta da transferência
                                         if idx_linha not in linhas_para_atualizar:
-                                            # Checa se o valor bate
                                             val_limpo_row = row_values[1].replace('R$', '').replace('.', '').replace(',', '.').strip()
                                             if float(val_limpo_row or 0) == float(item.get('V_Num', 0)):
                                                 linhas_para_atualizar.append(idx_linha)
@@ -1791,6 +1799,7 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                         orig_cat = row_atual[3] if len(row_atual) > 3 else ''
                         orig_tipo = row_atual[4] if len(row_atual) > 4 else ''
                         orig_banco = row_atual[5] if len(row_atual) > 5 else ''
+                        orig_benef = row_atual[9].strip() if len(row_atual) > 9 and row_atual[9] else ''
 
                         # Data e Valor sempre atualizam nas pontas da transferência (ou no lançamento normal)
                         ws_base.update_cell(linha_id, 1, f"'{ed_dat.strftime('%d/%m/%Y')}")
@@ -1800,22 +1809,23 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                         
                         if eh_transf:
                             # TRAVA ABSOLUTA PARA TRANSFERÊNCIA: 
-                            # Mantém rigorosamente o Banco, Categoria e Tipo originais de cada ponta
+                            # Mantém Banco, Categoria, Tipo e Beneficiário de cada ponta (padrão "Titular" se vazio)
+                            benef_final_transf = orig_benef or ed_benef or "Titular"
                             ws_base.update_cell(linha_id, 4, orig_cat)
                             ws_base.update_cell(linha_id, 5, orig_tipo)
                             ws_base.update_cell(linha_id, 6, orig_banco)
+                            ws_base.update_cell(linha_id, 10, benef_final_transf)
                         else:
                             # Lançamento normal aceita alteração
                             ws_base.update_cell(linha_id, 4, ed_cat)
                             ws_base.update_cell(linha_id, 5, ed_tipo)
                             ws_base.update_cell(linha_id, 6, ed_bnc)
+                            ws_base.update_cell(linha_id, 10, ed_benef)
                         
                         ws_base.update_cell(linha_id, 7, ed_sta)
-                        ws_base.update_cell(linha_id, 10, ed_benef if not eh_transf else "")
 
                     st.toast("✅ Atualização sincronizada com segurança!", icon="💰")
                     st.session_state["abrir_expander"] = True
-                    # Removida a linha que causava o erro do Streamlit (selectbox_ajuste_val)
                     atualizar_sessao()
                     st.rerun()
                     
@@ -1850,7 +1860,6 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     
                     st.toast("✅ Lançamento excluído com sucesso!", icon="💰")
                     st.session_state["abrir_expander"] = True
-                    # LINHA REMOVIDA DAQUI TAMBÉM PARA EVITAR A TELA COR DE ROSA
                     atualizar_sessao()
                     st.rerun()
 
