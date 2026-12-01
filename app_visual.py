@@ -3113,6 +3113,8 @@ elif "🐾" in aba:
                     st.error(f"🔴 Vacina atrasada há {abs(dias_bolt)} dias!")
 
         st.divider()
+
+        
         st.subheader("🔍 Lançamentos dos Meninos")
         
         c_f1, c_f2 = st.columns([1, 2])
@@ -3123,12 +3125,56 @@ elif "🐾" in aba:
             df_show = df_milo
         elif pet_escolha == "Bolt":
             df_show = df_bolt
-            
-        df_show_display = df_show[['ID', 'Vencimento', 'Tipo', 'Valor', 'Descrição', 'Categoria', 'Status']].copy()
-        df_show_display['Valor'] = df_show['V_Num'].apply(m_fmt)
-        st.dataframe(df_show_display.iloc[::-1], use_container_width=True, hide_index=True)
+
+        if df_show is not None and not df_show.empty:
+            df_work = df_show.copy()
+
+            # Busca segura da coluna Beneficiário
+            col_ben_pet = next(
+                (c for c in ['Beneficiário', 'Beneficiario', 'Favorecido', 'BENEFICIÁRIO', 'BENEFICIARIO', 'FAVORECIDO'] if c in df_work.columns),
+                None
+            )
+            if col_ben_pet:
+                df_work['Beneficiário'] = df_work[col_ben_pet].fillna('').astype(str).str.strip()
+            else:
+                df_work['Beneficiário'] = ''
+
+            # Formata Valor usando m_fmt se disponível
+            if 'V_Num' in df_work.columns and 'm_fmt' in globals():
+                df_work['Valor'] = df_work['V_Num'].apply(m_fmt)
+            elif 'V_Num' in df_work.columns and 'm_fmt' in locals():
+                df_work['Valor'] = df_work['V_Num'].apply(m_fmt)
+            elif 'Valor' in df_work.columns:
+                df_work['Valor'] = df_work['Valor'].fillna('').astype(str)
+
+            # Sequência oficial das colunas (inclui Banco se existir no DataFrame)
+            ordem_pet = [
+                'ID', 'Vencimento', 'Beneficiário', 'Descrição',
+                'Valor', 'Categoria', 'Banco', 'Status', 'Tipo'
+            ]
+            cols_pet = [c for c in ordem_pet if c in df_work.columns]
+            df_show_display = df_work[cols_pet].copy()
+
+            st.dataframe(
+                df_show_display.iloc[::-1],
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "ID": st.column_config.NumberColumn("ID", width=55),
+                    "Vencimento": st.column_config.TextColumn("Vencimento", width=85),
+                    "Beneficiário": st.column_config.TextColumn("Beneficiário", width="medium"),
+                    "Descrição": st.column_config.TextColumn("Descrição", width=180),
+                    "Valor": st.column_config.TextColumn("Valor", width="small"),
+                    "Categoria": st.column_config.TextColumn("Categoria", width="medium"),
+                    "Banco": st.column_config.TextColumn("Banco", width="small"),
+                    "Status": st.column_config.TextColumn("Status", width="small"),
+                    "Tipo": st.column_config.TextColumn("Tipo", width="small"),
+                }
+            )
+        else:
+            st.info("Nenhum lançamento encontrado para esse filtro.")
     else:
-        st.info("Nenhum lançamento encontrado para os meninos ainda. Faça um lançamento usando a categoria Pet!")    
+        st.info("Nenhum lançamento encontrado para os meninos ainda. Faça um lançamento usando a categoria Pet!")   
 
 
     
