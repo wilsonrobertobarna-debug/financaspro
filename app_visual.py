@@ -4402,7 +4402,7 @@ if aba == "📋 Relatório PDF":
             st.error(f"Erro ao gerar o PDF: {e}")
    
 
-    # =========================================================================
+   # =========================================================================
     # 7. EXIBIÇÃO DA TABELA NA TELA COM OS MESMOS FILTROS (VISUAL LIMPO)
     # =========================================================================
     st.markdown("### 🔍 Lançamentos Filtrados")
@@ -4413,39 +4413,40 @@ if aba == "📋 Relatório PDF":
     col_banco_df = next((c for c in df_tela.columns if c.upper() in ['BANCO', 'CONTA']), None)
     col_desc_df = next((c for c in df_tela.columns if c.upper() in ['DESCRIÇÃO', 'DESCRICAO', 'NOTA']), None)
     col_status_df = next((c for c in df_tela.columns if c.upper() in ['STATUS']), None)
+    col_benef_df = next((c for c in df_tela.columns if c.upper() in ['BENEFICIÁRIO', 'BENEFICIARIO', 'FAVORECIDO']), None)
 
     # Aplica Data na tela
     if col_data_df:
         df_tela['DT_FILTRO'] = pd.to_datetime(df_tela[col_data_df], format="%d/%m/%Y", errors='coerce')
         if isinstance(periodo_pdf, (list, tuple)) and len(periodo_pdf) == 2:
-            df_tela = df_tela[(df_tela['DT_FILTRO'] >= pd.to_datetime(periodo_pdf[0])) & 
-                              (df_tela['DT_FILTRO'] <= pd.to_datetime(periodo_pdf[1]))]
+            df_tela = df_tela[
+                (df_tela['DT_FILTRO'] >= pd.to_datetime(periodo_pdf[0])) & 
+                (df_tela['DT_FILTRO'] <= pd.to_datetime(periodo_pdf[1]))
+            ]
 
-   # Aplica Banco na tela
+    # Aplica Banco na tela
     if banco_relatorio != "Todos" and col_banco_df:
-        df_tela = df_tela[df_tela[col_banco_df].str.upper().str.strip() == str(banco_relatorio).upper()]
+        df_tela = df_tela[df_tela[col_banco_df].astype(str).str.upper().str.strip() == str(banco_relatorio).upper().strip()]
 
     # Aplica Descrição na tela
     if busca_desc and col_desc_df:
         df_tela = df_tela[df_tela[col_desc_df].astype(str).str.contains(busca_desc, case=False, na=False)]
 
-    # Aplica Beneficiário na tela
-    if busca_benef:
-        if 'df_tela' in locals() and len(df_tela.columns) > 9:
-            col_benef_nome = df_tela.columns[9]
-            df_tela = df_tela[df_tela[col_benef_nome].astype(str).str.contains(busca_benef, case=False, na=False)]
+    # Aplica Beneficiário na tela (busca segura pelo nome da coluna)
+    if busca_benef and col_benef_df:
+        df_tela = df_tela[df_tela[col_benef_df].astype(str).str.contains(busca_benef, case=False, na=False)]
 
     # Aplica Status na tela
     if busca_status != "Todos" and col_status_df:
-        df_tela = df_tela[df_tela[col_status_df].str.upper().str.strip() == str(busca_status).upper()]
+        df_tela = df_tela[df_tela[col_status_df].astype(str).str.upper().str.strip() == str(busca_status).upper().strip()]
 
     # Aplica Categoria na tela
     if 'busca_categoria' in locals() and busca_categoria != "Todas" and 'Categoria' in df_tela.columns:
-        df_tela = df_tela[df_tela['Categoria'].str.upper().str.strip() == str(busca_categoria).upper()]
+        df_tela = df_tela[df_tela['Categoria'].astype(str).str.upper().str.strip() == str(busca_categoria).upper().strip()]
 
     # Aplica Tipo na tela
     if 'busca_tipo' in locals() and busca_tipo != "Todos" and 'Tipo' in df_tela.columns:
-        df_tela = df_tela[df_tela['Tipo'].str.upper().str.strip() == str(busca_tipo).upper()]
+        df_tela = df_tela[df_tela['Tipo'].astype(str).str.upper().str.strip() == str(busca_tipo).upper().strip()]
 
     # BLINDAGEM INTELIGENTE DA TELA: Só oculta transferências se Categoria E Tipo estiverem em "Todos"
     modo_geral_tela = (
@@ -4453,30 +4454,11 @@ if aba == "📋 Relatório PDF":
         ('busca_tipo' in locals() and busca_tipo == "Todos")
     )
     if modo_geral_tela and 'Categoria' in df_tela.columns:
-        df_tela = df_tela[~df_tela['Categoria'].str.upper().str.contains("TRANSFERÊNCIA|TRANSFERENCIA", na=False)]
+        df_tela = df_tela[~df_tela['Categoria'].astype(str).str.upper().str.contains("TRANSFERÊNCIA|TRANSFERENCIA", na=False)]
 
-    # --- ORDENAÇÃO POR VENCIMENTO (Menor data / dia 1 no topo) ---
-    if col_data_df and col_data_df in df_tela.columns:
-        df_tela['DT_ORDEM_TELA'] = pd.to_datetime(df_tela[col_data_df], format="%d/%m/%Y", errors='coerce')
-        df_tela = df_tela.sort_values(by='DT_ORDEM_TELA', ascending=True, na_position='last')
-        df_tela = df_tela.drop(columns=['DT_ORDEM_TELA'])
+    # Padroniza colunas, Beneficiário e ordenação (mantém ordem crescente como você tinha aqui)
+    df_tela_limpo = formatar_tabela_padrao(df_tela, ordem_decrescente=False)
 
-    # --- FAXINA RIGOROSA ---
-    #colunas_proibidas = ['ID', 'V_Num', 'DT', 'DT_FILTRO', 'mesA', 'MESA', 'id', 'vnum', 'dt', 'mesa']
-    #colunas_proibidas = ['V_Num', 'DT', 'DT_FILTRO', 'mesA', 'MESA', 'vnum', 'dt', 'mesa']
-    colunas_proibidas = [
-    'V_Num', 'DT', 'DT_FILTRO', 'mesA', 'MESA', 'vnum', 'dt', 'mesa',
-    'linha_sheets', 'Linha_Sheets', 'LINHA_SHEETS'
-    ]
-    
-    colunas_visiveis = [
-        c for c in df_tela.columns 
-        if c not in colunas_proibidas and not c.upper().startswith('DT_')
-    ]
-    
-    df_tela_limpo = df_tela[colunas_visiveis]
-
-    # Exibe os dados e os totais logo abaixo
     # Exibe os dados e os totais logo abaixo
     if not df_tela_limpo.empty:
         st.dataframe(df_tela_limpo, use_container_width=True, hide_index=True)
@@ -4501,7 +4483,7 @@ if aba == "📋 Relatório PDF":
                         col_banco_cad = [c for c in df_bancos_cad.columns if 'BANCO' in c.upper()][0]
                         col_saldo_cad = [c for c in df_bancos_cad.columns if 'SALDO' in c.upper()][0]
                         
-                        linha_banco = df_bancos_cad[df_bancos_cad[col_banco_cad].str.upper().str.strip() == banco_nome_tela.upper()]
+                        linha_banco = df_bancos_cad[df_bancos_cad[col_banco_cad].astype(str).str.upper().str.strip() == str(banco_nome_tela).upper().strip()]
                         if not linha_banco.empty:
                             val_cru = str(linha_banco.iloc[0][col_saldo_cad]).strip()
                             import re
@@ -4511,7 +4493,7 @@ if aba == "📋 Relatório PDF":
                             elif ',' in val_limpo:
                                 val_limpo = val_limpo.replace(',', '.')
                             saldo_sistema_abril = float(val_limpo)
-                    except:
+                    except Exception:
                         saldo_sistema_abril = 0.0
 
                 df_historico = df_base.copy()
@@ -4524,7 +4506,7 @@ if aba == "📋 Relatório PDF":
                     df_historico['DT_HIST'] = pd.to_datetime(df_historico.index, errors='coerce')
                 
                 if col_banco_h:
-                    df_historico = df_historico[df_historico[col_banco_h].str.upper().str.strip() == str(banco_nome_tela).upper()]
+                    df_historico = df_historico[df_historico[col_banco_h].astype(str).str.upper().str.strip() == str(banco_nome_tela).upper().strip()]
                 
                 if eh_cartao_tela:
                     t_ini_mes_ant = (t_ini - pd.DateOffset(months=1)).replace(day=1)
@@ -4548,7 +4530,8 @@ if aba == "📋 Relatório PDF":
                     else:
                         val_p = pd.to_numeric(val_p_cru, errors='coerce')
                         
-                    if pd.isna(val_p): val_p = 0.0
+                    if pd.isna(val_p):
+                        val_p = 0.0
                     
                     tipo_p = str(r_pass.get('Tipo', '')).upper().strip()
                     if "DESPESA" in tipo_p or "GASTO" in tipo_p:
@@ -4562,19 +4545,19 @@ if aba == "📋 Relatório PDF":
                     base_inicial = saldo_sistema_abril + saldo_acumulado_passado
                 
                 saldo_anterior = base_inicial
-            except:
+            except Exception:
                 saldo_anterior = 0.0
 
         # --- CÁLCULO DOS TOTAIS DA TELA USANDO A MESMA REGRA DO PDF ---
         df_calc_tela = df_report.copy() if 'df_report' in locals() else df_tela.copy()
         
-        # Soma entradas e despesas com precisão numérica
         total_receitas_tela = 0.0
         total_despesas_tela = 0.0
         
         for _, row_t in df_calc_tela.iterrows():
             val_t = pd.to_numeric(row_t.get('V_Num', row_t.get('Valor', 0)), errors='coerce')
-            if pd.isna(val_t): val_t = 0.0
+            if pd.isna(val_t):
+                val_t = 0.0
             
             tipo_t = str(row_t.get('Tipo', '')).upper().strip()
             if "DESPESA" in tipo_t or "GASTO" in tipo_t:
@@ -4587,7 +4570,6 @@ if aba == "📋 Relatório PDF":
         def fmt_real(v):
             return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         
-        # Exibe os cartões na tela idênticos ao PDF
         st.markdown("---")
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("🏦 Saldo Anterior", fmt_real(saldo_anterior))
