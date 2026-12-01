@@ -2741,13 +2741,56 @@ elif "Pendências" in aba:
     if isinstance(periodo, tuple) and len(periodo) == 2:
         df_v = df_v[(df_v['Data_Formatada'].dt.date >= periodo[0]) & (df_v['Data_Formatada'].dt.date <= periodo[1])]
 
-     # --- EXIBIÇÃO ---
+    # --- EXIBIÇÃO ---
         st.write(f"### Lançamentos Encontrados: {len(df_v)}")
         
-        df_display = df_v[['ID', 'Vencimento', 'Banco', 'Descrição', 'Beneficiário', 'Valor', 'Categoria']].copy()
-        
-        df_display['Valor'] = df_v['V_Num'].apply(m_fmt)
-        st.dataframe(df_display.iloc[::-1], use_container_width=True, hide_index=True)
+        if df_v is not None and not df_v.empty:
+            df_work = df_v.copy()
+
+            # Busca segura da coluna Beneficiário
+            col_ben_v = next(
+                (c for c in ['Beneficiário', 'Beneficiario', 'Favorecido', 'BENEFICIÁRIO', 'BENEFICIARIO', 'FAVORECIDO'] if c in df_work.columns),
+                None
+            )
+            if col_ben_v:
+                df_work['Beneficiário'] = df_work[col_ben_v].fillna('').astype(str).str.strip()
+            else:
+                df_work['Beneficiário'] = ''
+
+            # Formata Valor usando m_fmt
+            if 'V_Num' in df_work.columns and 'm_fmt' in globals():
+                df_work['Valor'] = df_work['V_Num'].apply(m_fmt)
+            elif 'V_Num' in df_work.columns and 'm_fmt' in locals():
+                df_work['Valor'] = df_work['V_Num'].apply(m_fmt)
+            elif 'Valor' in df_work.columns:
+                df_work['Valor'] = df_work['Valor'].fillna('').astype(str)
+
+            # Ordem oficial das colunas (usa apenas as disponíveis em df_work)
+            ordem_v = [
+                'ID', 'Vencimento', 'Beneficiário', 'Descrição',
+                'Valor', 'Categoria', 'Banco', 'Status', 'Tipo'
+            ]
+            cols_v = [c for c in ordem_v if c in df_work.columns]
+            df_display = df_work[cols_v].copy()
+
+            st.dataframe(
+                df_display.iloc[::-1],
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "ID": st.column_config.NumberColumn("ID", width=55),
+                    "Vencimento": st.column_config.TextColumn("Vencimento", width=85),
+                    "Beneficiário": st.column_config.TextColumn("Beneficiário", width="medium"),
+                    "Descrição": st.column_config.TextColumn("Descrição", width=180),
+                    "Valor": st.column_config.TextColumn("Valor", width="small"),
+                    "Categoria": st.column_config.TextColumn("Categoria", width="medium"),
+                    "Banco": st.column_config.TextColumn("Banco", width="small"),
+                    "Status": st.column_config.TextColumn("Status", width="small"),
+                    "Tipo": st.column_config.TextColumn("Tipo", width="small"),
+                }
+            )
+        else:
+            st.info("Nenhum lançamento encontrado para os critérios selecionados.")
 
       # ==========================================
       # --- CONFERÊNCIA RÁPIDA DE SALDOS ---
