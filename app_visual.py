@@ -2194,26 +2194,46 @@ if "💰" in st.session_state.page:
                     )
         else:
             st.info(f"O gráfico está vazio. Verifique se existem lançamentos do tipo 'Despesa' em {mes_atual}.")        
-        # =========================================================================
-        # 💳 CONTROLE E GRÁFICO DE CARTÕES DE CRÉDITO (SINCRONIZADO)
-        # =========================================================================
+       
         
     st.markdown("---")
     st.subheader("💳 Metas vs Realizado (Cartões de Crédito)")
     
+    # =========================================================================
+    # 💳 CONTROLE E GRÁFICO DE CARTÕES DE CRÉDITO (SINCRONIZADO)
+    # =========================================================================
+    from datetime import datetime, timezone, timedelta
+
+    fuso_br_cartoes = timezone(timedelta(hours=-3))
+    agora_br_cartoes = datetime.now(fuso_br_cartoes)
+
+    st.markdown("---")
+    st.subheader("💳 Metas vs Realizado (Cartões de Crédito)")
+
     meses_abreviados_cartao = [
-        "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", 
+        "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
         "Jul", "Ago", "Set", "Out", "Nov", "Dez"
     ]
-    
+
     mes_map_cartao = {
-        "Jan": "01", "Fev": "02", "Mar": "03", "Abr": "04", "Mai": "05", "Jun": "06", 
+        "Jan": "01", "Fev": "02", "Mar": "03", "Abr": "04", "Mai": "05", "Jun": "06",
         "Jul": "07", "Ago": "08", "Set": "09", "Out": "10", "Nov": "11", "Dez": "12"
     }
-    
+
+    mes_atual_rotulo_br = meses_abreviados_cartao[agora_br_cartoes.month - 1]
+
+    if "pills_cartoes" not in st.session_state or st.session_state["pills_cartoes"] not in meses_abreviados_cartao:
+        st.session_state["pills_cartoes"] = st.session_state.get("pills_topo", mes_atual_rotulo_br)
+
     # Callback quando clica na barrinha dos cartões
     def sync_cartoes():
-        st.session_state['pills_topo'] = st.session_state['pills_cartoes']
+        clicado_c = st.session_state.get("pills_cartoes")
+        if clicado_c in meses_abreviados_cartao:
+            st.session_state["pills_topo"] = clicado_c
+            st.session_state["mes_idx_nav"] = meses_abreviados_cartao.index(clicado_c)
+            st.session_state["mes_selecionado"] = clicado_c
+        else:
+            st.session_state["pills_cartoes"] = st.session_state.get("pills_topo", mes_atual_rotulo_br)
 
     mes_escolhido_cartao = st.pills(
         "Período dos Cartões:",
@@ -2222,16 +2242,24 @@ if "💰" in st.session_state.page:
         key="pills_cartoes",
         on_change=sync_cartoes
     )
-    
+
     if not mes_escolhido_cartao or mes_escolhido_cartao not in mes_map_cartao:
-        mes_escolhido_cartao = st.session_state.get('pills_cartoes', 'Nov')
-        
-    # Filtra o DataFrame base especificamente para o mês escolhido
-    filtro_mes_cartao = f"{mes_map_cartao.get(mes_escolhido_cartao, '11')}/26"
-    df_m_cartoes = df_base[df_base['Mes_Ano'] == filtro_mes_cartao].copy() if not df_base.empty else pd.DataFrame()
-    
-    coluna_banco = next((col for col in ['Nome do Banco', 'Banco', 'Instituição', 'Conta'] if col in df_m_cartoes.columns), None)
-    
+        mes_escolhido_cartao = st.session_state.get("pills_cartoes", mes_atual_rotulo_br)
+
+    # Usa o ano selecionado no topo (ou ano atual de Brasília como fallback)
+    ano_cartao_int = int(st.session_state.get("ano_nav", st.session_state.get("ano_selecionado", agora_br_cartoes.year)))
+    mes_cartao_mm = mes_map_cartao.get(mes_escolhido_cartao, f"{agora_br_cartoes.month:02d}")
+    filtro_cartao_4d = f"{mes_cartao_mm}/{ano_cartao_int:04d}"
+    filtro_cartao_2d = f"{mes_cartao_mm}/{str(ano_cartao_int)[-2:]}"
+    rotulos_cartao_compativeis = {filtro_cartao_4d, filtro_cartao_2d}
+
+    df_m_cartoes = (
+        df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_cartao_compativeis)].copy()
+        if not df_base.empty else pd.DataFrame()
+    )
+
+    coluna_banco = next((col for col in ["Nome do Banco", "Banco", "Instituição", "Conta"] if col in df_m_cartoes.columns), None)
+
     mapeamento_cartoes = {
         "Mastercard - Inter": "Inter",
         "Mastercard - 8112": "8112",
@@ -2239,57 +2267,57 @@ if "💰" in st.session_state.page:
         "Visa - Mercado Pago": "Mercado Pago",
         "Itau Gold": "itau"  # Busca o termo "itau" com segurança para o Itaú Gold
     }
-    
+
     lista_cartoes_controle = list(mapeamento_cartoes.keys())
     dados_cartoes_calculados = []
     status_cartoes_mes = {}
-    
+
     if coluna_banco and not df_m_cartoes.empty:
         for nome_oficial, termo_busca in mapeamento_cartoes.items():
-           # Máscara base: pega apenas o que é Despesa e do banco correto
-           mask = (df_m_cartoes['Tipo'] == 'Despesa') & (df_m_cartoes[coluna_banco].astype(str).str.contains(termo_busca, case=False, na=False))
-           
-           # BLINDA CONTRA TRANSFERÊNCIAS E PAGAMENTOS:
-           if 'Descrição' in df_m_cartoes.columns:
-               mask = mask & (~df_m_cartoes['Descrição'].astype(str).str.contains("Pagamento|Fatura|Pgto|cartão de credito|Transferência|Transf", case=False, na=False))
-           
-           if 'Categoria' in df_m_cartoes.columns:
-               mask = mask & (~df_m_cartoes['Categoria'].astype(str).str.contains("Transferência|Transf|Cartão", case=False, na=False))
-           
-           # BLINDA CARTÕES ESPECÍFICOS (Inter e Mercado Pago)
-           if termo_busca == "Inter":
-               mask = mask & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão", case=False, na=False)) & (~df_m_cartoes[coluna_banco].astype(str).str.contains("Pendência|Boleto|Empréstimo", case=False, na=False))
-           elif termo_busca == "Mercado Pago":
-               mask = mask & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão|Visa", case=False, na=False))                
-           
-           gasto_total = df_m_cartoes[mask]['V_Num'].sum()
-           dados_cartoes_calculados.append({'Nome do Banco': nome_oficial, 'V_Num': gasto_total})
-           
-           sub_df = df_m_cartoes[mask]
-           if not sub_df.empty:
-               coluna_status = next((col for col in ['Status', 'Situação', 'Estado'] if col in sub_df.columns), None)
-               if coluna_status:
-                   status_valores = sub_df[coluna_status].astype(str).str.strip().str.lower()
-                   todos_pagos = all(status_valores.str.contains("pag", na=False)) and len(status_valores) > 0
-                   status_cartoes_mes[nome_oficial] = "Pago" if todos_pagos else "Pendente"
-               else:
-                   status_cartoes_mes[nome_oficial] = "Pendente"
-           else:
-               status_cartoes_mes[nome_oficial] = "Pendente"
+            # Máscara base: pega apenas o que é Despesa e do banco correto
+            mask = (df_m_cartoes["Tipo"] == "Despesa") & (df_m_cartoes[coluna_banco].astype(str).str.contains(termo_busca, case=False, na=False))
+
+            # BLINDA CONTRA TRANSFERÊNCIAS E PAGAMENTOS:
+            if "Descrição" in df_m_cartoes.columns:
+                mask = mask & (~df_m_cartoes["Descrição"].astype(str).str.contains("Pagamento|Fatura|Pgto|cartão de credito|Transferência|Transf", case=False, na=False))
+
+            if "Categoria" in df_m_cartoes.columns:
+                mask = mask & (~df_m_cartoes["Categoria"].astype(str).str.contains("Transferência|Transf|Cartão", case=False, na=False))
+
+            # BLINDA CARTÕES ESPECÍFICOS (Inter e Mercado Pago)
+            if termo_busca == "Inter":
+                mask = mask & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão", case=False, na=False)) & (~df_m_cartoes[coluna_banco].astype(str).str.contains("Pendência|Boleto|Empréstimo", case=False, na=False))
+            elif termo_busca == "Mercado Pago":
+                mask = mask & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão|Visa", case=False, na=False))
+
+            gasto_total = df_m_cartoes[mask]["V_Num"].sum()
+            dados_cartoes_calculados.append({"Nome do Banco": nome_oficial, "V_Num": gasto_total})
+
+            sub_df = df_m_cartoes[mask]
+            if not sub_df.empty:
+                coluna_status = next((col for col in ["Status", "Situação", "Estado"] if col in sub_df.columns), None)
+                if coluna_status:
+                    status_valores = sub_df[coluna_status].astype(str).str.strip().str.lower()
+                    todos_pagos = all(status_valores.str.contains("pag", na=False)) and len(status_valores) > 0
+                    status_cartoes_mes[nome_oficial] = "Pago" if todos_pagos else "Pendente"
+                else:
+                    status_cartoes_mes[nome_oficial] = "Pendente"
+            else:
+                status_cartoes_mes[nome_oficial] = "Pendente"
     else:
-        dados_cartoes_calculados = [{'Nome do Banco': c, 'V_Num': 0.0} for c in lista_cartoes_controle]
+        dados_cartoes_calculados = [{"Nome do Banco": c, "V_Num": 0.0} for c in lista_cartoes_controle]
         for c in lista_cartoes_controle:
             status_cartoes_mes[c] = "Pendente"
-        
+
     # =========================================================================
     # 💳 RENDERIZAÇÃO DO GRÁFICO DE CARTÕES (COM VALORES ABREVIADOS EM 'k')
     # =========================================================================
     df_cartoes_graph = pd.DataFrame(dados_cartoes_calculados)
-    
-    if 'dict_metas_cartoes' not in st.session_state:
-        st.session_state['dict_metas_cartoes'] = {}
 
-    dict_metas = st.session_state['dict_metas_cartoes']
+    if "dict_metas_cartoes" not in st.session_state:
+        st.session_state["dict_metas_cartoes"] = {}
+
+    dict_metas = st.session_state["dict_metas_cartoes"]
 
     if not dict_metas:
         try:
@@ -2299,11 +2327,11 @@ if "💰" in st.session_state.page:
                 for linha in dados_metas[1:]:
                     if len(linha) >= 2:
                         c_nome = str(linha[0]).strip()
-                        c_val_str = str(linha[1]).strip().replace('R$', '').replace(' ', '')
-                        if ',' in c_val_str and '.' in c_val_str:
-                            c_val_str = c_val_str.replace('.', '').replace(',', '.')
-                        elif ',' in c_val_str:
-                            c_val_str = c_val_str.replace(',', '.')
+                        c_val_str = str(linha[1]).strip().replace("R$", "").replace(" ", "")
+                        if "," in c_val_str and "." in c_val_str:
+                            c_val_str = c_val_str.replace(".", "").replace(",", ".")
+                        elif "," in c_val_str:
+                            c_val_str = c_val_str.replace(",", ".")
                         try:
                             dict_metas[c_nome] = float(c_val_str)
                         except:
@@ -2311,113 +2339,111 @@ if "💰" in st.session_state.page:
         except:
             pass
 
-    df_cartoes_graph['Meta'] = df_cartoes_graph['Nome do Banco'].map(dict_metas).fillna(0.0)
+    df_cartoes_graph["Meta"] = df_cartoes_graph["Nome do Banco"].map(dict_metas).fillna(0.0)
 
     if not df_cartoes_graph.empty:
         def formata_valor_k(valor):
             if valor >= 1000 or valor <= -1000:
-                return f"{valor/1000:.1f}k".replace('.0k', 'k')
+                return f"{valor/1000:.1f}k".replace(".0k", "k")
             else:
                 return f"{valor:.0f}"
 
-        textos_realizado = [formata_valor_k(val) for val in df_cartoes_graph['V_Num']]
-        textos_meta = [formata_valor_k(val) for val in df_cartoes_graph['Meta']]
+        textos_realizado = [formata_valor_k(val) for val in df_cartoes_graph["V_Num"]]
+        textos_meta = [formata_valor_k(val) for val in df_cartoes_graph["Meta"]]
 
         fig_cartoes = go.Figure()
-        
+
         fig_cartoes.add_trace(go.Bar(
-            x=df_cartoes_graph['Nome do Banco'], 
-            y=df_cartoes_graph['V_Num'], 
-            name='Realizado', 
-            marker_color='#e74c3c',
+            x=df_cartoes_graph["Nome do Banco"],
+            y=df_cartoes_graph["V_Num"],
+            name="Realizado",
+            marker_color="#e74c3c",
             text=textos_realizado,
-            textposition='auto'
+            textposition="auto"
         ))
-        
+
         fig_cartoes.add_trace(go.Bar(
-            x=df_cartoes_graph['Nome do Banco'], 
-            y=df_cartoes_graph['Meta'], 
-            name='Meta Estipulada', 
-            marker_color='#2ecc71', 
+            x=df_cartoes_graph["Nome do Banco"],
+            y=df_cartoes_graph["Meta"],
+            name="Meta Estipulada",
+            marker_color="#2ecc71",
             opacity=0.4,
             text=textos_meta,
-            textposition='auto'
+            textposition="auto"
         ))
-        
+
         fig_cartoes.update_layout(
-            barmode='group', 
-            height=380, 
+            barmode="group",
+            height=380,
             margin=dict(t=40, b=10, l=0, r=0)
         )
-        
+
         st.plotly_chart(
-            fig_cartoes, 
+            fig_cartoes,
             use_container_width=True,
             config={
-                'staticPlot': True,
-                'displayModeBar': False
+                "staticPlot": True,
+                "displayModeBar": False
             }
         )
-             
+
     st.markdown("##### 🚦 Status de Utilização dos Cartões")
     cols_status = st.columns(len(lista_cartoes_controle))
-    
-    hoje_dt = pd.Timestamp.today().normalize()
-    dia_hoje = hoje_dt.day  # Hoje é dia 5
-    mes_atual_str = "Nov"   # Mês atual para validar o fechamento
-    
+
+    dia_hoje = agora_br_cartoes.day
+    mes_cartao_int = int(mes_cartao_mm)
+    eh_mes_ano_atual_br = (ano_cartao_int == agora_br_cartoes.year and mes_cartao_int == agora_br_cartoes.month)
+    periodo_cartao_passado = (ano_cartao_int, mes_cartao_int) < (agora_br_cartoes.year, agora_br_cartoes.month)
+
     # MAPEAMENTO MANUAL EXATO DOS DIAS DE FECHAMENTO
     dias_fechamento_map = {
-        'mastercard - inter': 14,
-        'inter': 14,
-        'mastercard - 8112': 15,
-        '8112': 15,
-        'visa gold - 0132': 5,
-        '0132': 5,
-        'visa gold': 5,
-        'visa - mercado pago': 18,
-        'mercado pago': 18,
-        'itau gold': 19,
-        'itaú gold': 19,
-        'itau': 19
+        "mastercard - inter": 14,
+        "inter": 14,
+        "mastercard - 8112": 15,
+        "8112": 15,
+        "visa gold - 0132": 5,
+        "0132": 5,
+        "visa gold": 5,
+        "visa - mercado pago": 18,
+        "mercado pago": 18,
+        "itau gold": 19,
+        "itaú gold": 19,
+        "itau": 19
     }
-    
+
     for idx, row in df_cartoes_graph.iterrows():
-        cartao_nome = row['Nome do Banco']
-        gasto_real = row['V_Num']
-        meta_teto = row['Meta']
-        
+        cartao_nome = row["Nome do Banco"]
+        gasto_real = row["V_Num"]
+        meta_teto = row["Meta"]
+
         cartao_limpo = str(cartao_nome).strip().lower()
-        dia_fechamento = 15  
-        
+        dia_fechamento = 15
+
         for chave, dia_fch in dias_fechamento_map.items():
             if chave in cartao_limpo:
                 dia_fechamento = dia_fch
                 break
 
         status_bruto = str(status_cartoes_mes.get(cartao_nome, "")).strip().lower()
-        
-        # Regra de 3 estados blindada com o mês atual (Novembro)
-        if 'pago' in status_bruto and 'não' not in status_bruto:
-            status_fatura = 'Pago'
-            cor_status = "#2e7d32" # Verde
+
+        if "pago" in status_bruto and "não" not in status_bruto:
+            status_fatura = "Pago"
+            cor_status = "#2e7d32"  # Verde
             emoji_status = "✅"
-        elif mes_escolhido_cartao == mes_atual_str and dia_hoje >= dia_fechamento:
-            # Só fecha se estiver em novembro e o dia atual já passou do fechamento
-            status_fatura = 'Fechada'
-            cor_status = "#e65100" # Laranja / Âmbar
+        elif periodo_cartao_passado or (eh_mes_ano_atual_br and dia_hoje >= dia_fechamento):
+            status_fatura = "Fechada"
+            cor_status = "#e65100"  # Laranja / Âmbar
             emoji_status = "🔒"
         else:
-            # Meses futuros (Dezembro) ou antes do fechamento -> Aberta
-            status_fatura = 'Aberta'
-            cor_status = "#1976d2" # Azul
+            status_fatura = "Aberta"
+            cor_status = "#1976d2"  # Azul
             emoji_status = "🔓"
-        
+
         if meta_teto > 0:
             percentual = (gasto_real / meta_teto) * 100
         else:
             percentual = 0.0 if gasto_real == 0 else 100.0
-        
+
         if percentual <= 80:
             bolinha = "🟢"
             status_txt = "OK"
@@ -2427,7 +2453,7 @@ if "💰" in st.session_state.page:
         else:
             bolinha = "🔴"
             status_txt = "Tô na lona"
-        
+
         with cols_status[idx % len(cols_status)]:
             st.metric(
                 label=cartao_nome,
@@ -2437,12 +2463,12 @@ if "💰" in st.session_state.page:
             st.markdown(
                 f"<div style='font-size: 12px; margin-top: -10px; margin-bottom: 10px; color: {cor_status}; font-weight: bold;'>"
                 f"{emoji_status} Fatura {status_fatura}"
-                f"</div>", 
+                f"</div>",
                 unsafe_allow_html=True
             )
-            
-     # =========================================================================
-     # =========================================================================
+                        
+                 # =========================================================================
+                 # =========================================================================
         
         
 # --- COMPARATIVO MENSAL EFICIENTE (AJUSTADO PARA 3 MESES COM DETALHAMENTO) ---
