@@ -2003,9 +2003,8 @@ if "💰" in st.session_state.page:
         gasto_atual_mes = df_m_limpo[df_m_limpo['Tipo'] == 'Despesa']['V_Num'].sum()
         
         dia_hoje = agora_br.day
-        total_dias_mes = pd.Timestamp(ano_atual, int(mes_map.get(mes_atual, '09')), 1).days_in_month
-        
-        if agora_br.month == int(mes_map.get(mes_atual, '09')):
+        total_dias_mes = pd.Timestamp(ano_sel_int, mes_sel_int, 1).days_in_month
+        if agora_br.year == ano_sel_int and agora_br.month == mes_sel_int:
             dias_base = max(dia_hoje, 1)
         else:
             dias_base = total_dias_mes
@@ -2041,12 +2040,10 @@ if "💰" in st.session_state.page:
             st.write("### 📊 Fluxo Mensal (3 Meses)")
             
             # Cálculo dos 3 meses a partir do mês selecionado
-            idx = meses_abreviados.index(mes_atual)
-            meses_para_exibir = [meses_abreviados[max(0, idx-2)], meses_abreviados[max(0, idx-1)], meses_abreviados[idx]]
-            filtro_lista = [f"{mes_map[m]}/26" for m in meses_para_exibir]
-            
-            # Filtra a base completa pelos meses selecionados
-            df_fluxo = df_base[df_base['Mes_Ano'].isin(filtro_lista)].copy()
+            pos_atual = periodos_ordenados.index((ano_sel_int, mes_sel_int)) if (ano_sel_int, mes_sel_int) in periodos_ordenados else 0
+            janela_ym = periodos_ordenados[max(0, pos_atual - 2):pos_atual + 1]
+            filtro_lista = [f"{m_j:02d}/{a_j:04d}" for a_j, m_j in janela_ym] + [f"{m_j:02d}/{str(a_j)[-2:]}" for a_j, m_j in janela_ym]
+            df_fluxo = df_base[df_base['Mes_Ano'].astype(str).str.strip().isin(filtro_lista)].copy()
             
             # 🔒 EXCLUI AS TRANSFERÊNCIAS NORMAIS, MAS MANTÉM AS PENDENTES
             if not df_fluxo.empty:
