@@ -2085,11 +2085,19 @@ if "💰" in st.session_state.page:
             st.write("### 📊 Fluxo Mensal (3 Meses)")
             
             # Cálculo dos 3 meses a partir do mês selecionado
-            pos_atual = periodos_ordenados.index((ano_sel_int, mes_sel_int)) if (ano_sel_int, mes_sel_int) in periodos_ordenados else 0
-            janela_ym = periodos_ordenados[max(0, pos_atual - 2):pos_atual + 1]
+            # Gera os 3 meses anteriores até o (ano_sel_int, mes_sel_int) atual
+            janela_ym = []
+            a_tmp, m_tmp = ano_sel_int, mes_sel_int
+            for _ in range(3):
+                janela_ym.append((a_tmp, m_tmp))
+                if m_tmp == 1:
+                    m_tmp, a_tmp = 12, a_tmp - 1
+                else:
+                    m_tmp -= 1
+            janela_ym.reverse()
+
             filtro_lista = [f"{m_j:02d}/{a_j:04d}" for a_j, m_j in janela_ym] + [f"{m_j:02d}/{str(a_j)[-2:]}" for a_j, m_j in janela_ym]
-            df_fluxo = df_base[df_base['Mes_Ano'].astype(str).str.strip().isin(filtro_lista)].copy()
-            
+            df_fluxo = df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(filtro_lista)].copy()            
             # 🔒 EXCLUI AS TRANSFERÊNCIAS NORMAIS, MAS MANTÉM AS PENDENTES
             if not df_fluxo.empty:
                 if 'Categoria' in df_fluxo.columns and 'Status' in df_fluxo.columns:
