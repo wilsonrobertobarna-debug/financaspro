@@ -1876,51 +1876,91 @@ if "💰" in st.session_state.page:
         "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", 
         "Jul", "Ago", "Set", "Out", "Nov", "Dez"
     ]
+# PASSO 1: BARRINHA DO TOPO DINÂMICA (MÊS/ANO) + FILTRO PRINCIPAL
+    from datetime import datetime, timezone, timedelta
+    import re
 
-    num_mes_atual = datetime.now().month - 1
-    default_mes = meses_abreviados[num_mes_atual] if 0 <= num_mes_atual < len(meses_abreviados) else "Jan"
+    fuso_br = timezone(timedelta(hours=-3))
+    agora_br = datetime.now(fuso_br)
 
-    mes_map = {
-        "Jan": "01", "Fev": "02", "Mar": "03", "Abr": "04", "Mai": "05", "Jun": "06", 
-        "Jul": "07", "Ago": "08", "Set": "09", "Out": "10", "Nov": "11", "Dez": "12"
+    mes_nomes_curtos = {
+        1: "Jan", 2: "Fev", 3: "Mar", 4: "Abr", 5: "Mai", 6: "Jun",
+        7: "Jul", 8: "Ago", 9: "Set", 10: "Out", 11: "Nov", 12: "Dez"
     }
 
-    # Inicializa os valores de ambos os pills na PRIMEIRA vez que abre o app
-    if 'pills_topo' not in st.session_state:
-        st.session_state['pills_topo'] = default_mes
-    if 'pills_cartoes' not in st.session_state:
-        st.session_state['pills_cartoes'] = default_mes
+    def _parse_mm_aaaa(rotulo):
+        s = str(rotulo).strip()
+        m = re.match(r"^(\d{1,2})/(\d{2,4})$", s)
+        if not m:
+            return None
+        mm = int(m.group(1))
+        aa = int(m.group(2))
+        if aa < 100:
+            aa += 2000
+        return (aa, mm) if 1 <= mm <= 12 else None
 
-    # Callback quando clica na barrinha do topo
+    def _chave_mm_aaaa(ano, mes):
+        return f"{mes:02d}/{ano:04d}"
+
+    def _rotulo_curto(ano, mes):
+        return f"{mes_nomes_curtos[mes]}/{str(ano)[-2:]}"
+
+    periodos_set = set()
+    if not df_base.empty and "Mes_Ano" in df_base.columns:
+        for val in df_base["Mes_Ano"].dropna().unique():
+            parsed = _parse_mm_aaaa(val)
+            if parsed:
+                periodos_set.add(parsed)
+
+    ano_cursor, mes_cursor = 2026, 1
+    idx_atual_ym = agora_br.year * 12 + (agora_br.month - 1)
+    idx_limite_ym = idx_atual_ym + 12
+
+    while (ano_cursor * 12 + (mes_cursor - 1)) <= idx_limite_ym:
+        periodos_set.add((ano_cursor, mes_cursor))
+        if mes_cursor == 12:
+            mes_cursor, ano_cursor = 1, ano_cursor + 1
+        else:
+            mes_cursor += 1
+
+    periodos_ordenados = sorted(periodos_set)
+    chaves_periodos = [_chave_mm_aaaa(a, m) for a, m in periodos_ordenados]
+    mapa_chave_para_curto = {_chave_mm_aaaa(a, m): _rotulo_curto(a, m) for a, m in periodos_ordenados}
+    mapa_curto_para_chave = {_rotulo_curto(a, m): _chave_mm_aaaa(a, m) for a, m in periodos_ordenados}
+    opcoes_curtas = [_rotulo_curto(a, m) for a, m in periodos_ordenados]
+
+    default_chave = _chave_mm_aaaa(agora_br.year, agora_br.month)
+    if default_chave not in mapa_chave_para_curto:
+        default_chave = chaves_periodos[0]
+    default_curto = mapa_chave_para_curto[default_chave]
+
+    if "pills_topo" not in st.session_state or st.session_state["pills_topo"] not in opcoes_curtas:
+        st.session_state["pills_topo"] = default_curto
+    if "pills_cartoes" not in st.session_state or st.session_state["pills_cartoes"] not in opcoes_curtas:
+        st.session_state["pills_cartoes"] = st.session_state["pills_topo"]
+
     def sync_topo():
-        st.session_state['pills_cartoes'] = st.session_state['pills_topo']
+        st.session_state["pills_cartoes"] = st.session_state["pills_topo"]
 
-    mes_atual = st.pills(
+    escolha_curta = st.pills(
         "Período:",
-        meses_abreviados,
+        opcoes_curtas,
         selection_mode="single",
         key="pills_topo",
         on_change=sync_topo
     )
 
-    if not mes_atual or mes_atual not in mes_map:
-        mes_atual = st.session_state.get('pills_topo', default_mes)
-        
-        # Atualiza a chave dos cartões para o mesmo mês ANTES do cartão ser renderizado embaixo
-        st.session_state['pills_cartoes_key'] = mes_atual
-    else:
-        
-        mes_atual = st.session_state.get('pills_topo', default_mes)
-    
+    if not escolha_curta or escolha_curta not in mapa_curto_para_chave:
+        escolha_curta = st.session_state.get("pills_topo", default_curto)
 
-    if mes_atual and mes_atual in mes_map:
-        st.session_state['mes_selecionado'] = mes_atual
-    else:
-        mes_atual = st.session_state['mes_selecionado']
+    st.session_state["mes_selecionado"] = escolha_curta
+    filtro_chave_4d = mapa_curto_para_chave.get(escolha_curta, default_chave)
+    mes_sel_int, ano_sel_int = map(int, filtro_chave_4d.split("/"))
+    filtro_chave_2d = f"{mes_sel_int:02d}/{str(ano_sel_int)[-2:]}"
+    rotulos_compativeis = {filtro_chave_4d, filtro_chave_2d}
 
     if not df_base.empty:
-        filtro_mes = f"{mes_map.get(mes_atual, '08')}/26"
-        
+        df_m = df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_compativeis)].copy()        
         # Filtra os dados do mês
         df_m = df_base[df_base['Mes_Ano'] == filtro_mes].copy()
         
