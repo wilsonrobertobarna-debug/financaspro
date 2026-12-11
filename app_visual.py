@@ -1876,98 +1876,95 @@ if "💰" in st.session_state.page:
         "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", 
         "Jul", "Ago", "Set", "Out", "Nov", "Dez"
     ]
-# PASSO 1: BARRINHA DO TOPO DINÂMICA (MÊS/ANO) + FILTRO PRINCIPAL
+# 1. BARRINHA DE MESES COM SETAS LATERAIS (◀ JAN ... DEZ ▶) + ANO AUTOMÁTICO
     from datetime import datetime, timezone, timedelta
-    import re
 
     fuso_br = timezone(timedelta(hours=-3))
     agora_br = datetime.now(fuso_br)
 
-    mes_nomes_curtos = {
-        1: "Jan", 2: "Fev", 3: "Mar", 4: "Abr", 5: "Mai", 6: "Jun",
-        7: "Jul", 8: "Ago", 9: "Set", 10: "Out", 11: "Nov", 12: "Dez"
+    meses_abreviados = [
+        "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+        "Jul", "Ago", "Set", "Out", "Nov", "Dez"
+    ]
+    mes_map = {
+        "Jan": "01", "Fev": "02", "Mar": "03", "Abr": "04", "Mai": "05", "Jun": "06",
+        "Jul": "07", "Ago": "08", "Set": "09", "Out": "10", "Nov": "11", "Dez": "12"
     }
 
-    def _parse_mm_aaaa(rotulo):
-        s = str(rotulo).strip()
-        m = re.match(r"^(\d{1,2})/(\d{2,4})$", s)
-        if not m:
-            return None
-        mm = int(m.group(1))
-        aa = int(m.group(2))
-        if aa < 100:
-            aa += 2000
-        return (aa, mm) if 1 <= mm <= 12 else None
+    default_ano = agora_br.year
+    default_mes_idx = agora_br.month - 1
 
-    def _chave_mm_aaaa(ano, mes):
-        return f"{mes:02d}/{ano:04d}"
+    if "ano_nav" not in st.session_state:
+        st.session_state["ano_nav"] = default_ano
+    if "mes_idx_nav" not in st.session_state:
+        st.session_state["mes_idx_nav"] = default_mes_idx
+    if "pills_topo" not in st.session_state:
+        st.session_state["pills_topo"] = meses_abreviados[st.session_state["mes_idx_nav"]]
+    if "pills_cartoes" not in st.session_state:
+        st.session_state["pills_cartoes"] = st.session_state["pills_topo"]
 
-    def _rotulo_curto(ano, mes):
-        return f"{mes_nomes_curtos[mes]}/{str(ano)[-2:]}"
-
-    periodos_set = set()
-    if not df_base.empty and "Mes_Ano" in df_base.columns:
-        for val in df_base["Mes_Ano"].dropna().unique():
-            parsed = _parse_mm_aaaa(val)
-            if parsed:
-                periodos_set.add(parsed)
-
-    ano_cursor, mes_cursor = 2026, 1
-    idx_atual_ym = agora_br.year * 12 + (agora_br.month - 1)
-    idx_limite_ym = idx_atual_ym + 12
-
-    while (ano_cursor * 12 + (mes_cursor - 1)) <= idx_limite_ym:
-        periodos_set.add((ano_cursor, mes_cursor))
-        if mes_cursor == 12:
-            mes_cursor, ano_cursor = 1, ano_cursor + 1
+    def _voltar_mes():
+        m_idx = st.session_state["mes_idx_nav"]
+        a_val = st.session_state["ano_nav"]
+        if m_idx == 0:
+            st.session_state["mes_idx_nav"] = 11
+            st.session_state["ano_nav"] = a_val - 1
         else:
-            mes_cursor += 1
+            st.session_state["mes_idx_nav"] = m_idx - 1
+        novo_rotulo = meses_abreviados[st.session_state["mes_idx_nav"]]
+        st.session_state["pills_topo"] = novo_rotulo
+        st.session_state["pills_cartoes"] = novo_rotulo
 
-    periodos_ordenados = sorted(periodos_set)
-    chaves_periodos = [_chave_mm_aaaa(a, m) for a, m in periodos_ordenados]
-    mapa_chave_para_curto = {_chave_mm_aaaa(a, m): _rotulo_curto(a, m) for a, m in periodos_ordenados}
-    mapa_curto_para_chave = {_rotulo_curto(a, m): _chave_mm_aaaa(a, m) for a, m in periodos_ordenados}
-    opcoes_curtas = [_rotulo_curto(a, m) for a, m in periodos_ordenados]
+    def _avancar_mes():
+        m_idx = st.session_state["mes_idx_nav"]
+        a_val = st.session_state["ano_nav"]
+        if m_idx == 11:
+            st.session_state["mes_idx_nav"] = 0
+            st.session_state["ano_nav"] = a_val + 1
+        else:
+            st.session_state["mes_idx_nav"] = m_idx + 1
+        novo_rotulo = meses_abreviados[st.session_state["mes_idx_nav"]]
+        st.session_state["pills_topo"] = novo_rotulo
+        st.session_state["pills_cartoes"] = novo_rotulo
 
-    default_chave = _chave_mm_aaaa(agora_br.year, agora_br.month)
-    if default_chave not in mapa_chave_para_curto:
-        default_chave = chaves_periodos[0]
-    default_curto = mapa_chave_para_curto[default_chave]
+    def _ao_clicar_mes():
+        clicado = st.session_state.get("pills_topo")
+        if clicado in meses_abreviados:
+            st.session_state["mes_idx_nav"] = meses_abreviados.index(clicado)
+            st.session_state["pills_cartoes"] = clicado
+        else:
+            # Se desmarcar o pill, mantém o mês atual marcado
+            st.session_state["pills_topo"] = meses_abreviados[st.session_state["mes_idx_nav"]]
 
-    if "pills_topo" not in st.session_state or st.session_state["pills_topo"] not in opcoes_curtas:
-        st.session_state["pills_topo"] = default_curto
-    if "pills_cartoes" not in st.session_state or st.session_state["pills_cartoes"] not in opcoes_curtas:
-        st.session_state["pills_cartoes"] = st.session_state["pills_topo"]
+    col_esq, col_meio, col_dir = st.columns([1, 10, 1], vertical_alignment="center")
 
-    def sync_topo():
-        st.session_state["pills_cartoes"] = st.session_state["pills_topo"]
+    with col_esq:
+        st.button("◀", key="btn_mes_ant", on_click=_voltar_mes, use_container_width=True)
 
-    escolha_curta = st.pills(
-        "Período:",
-        opcoes_curtas,
-        selection_mode="single",
-        key="pills_topo",
-        on_change=sync_topo
-    )
+    with col_meio:
+        mes_atual = st.pills(
+            f"Período ({meses_abreviados[st.session_state['mes_idx_nav']]}/{st.session_state['ano_nav']}):",
+            meses_abreviados,
+            selection_mode="single",
+            key="pills_topo",
+            on_change=_ao_clicar_mes
+        )
 
-    if not escolha_curta or escolha_curta not in mapa_curto_para_chave:
-        escolha_curta = st.session_state.get("pills_topo", default_curto)
+    with col_dir:
+        st.button("▶", key="btn_mes_prox", on_click=_avancar_mes, use_container_width=True)
 
-    st.session_state["mes_selecionado"] = escolha_curta
-    filtro_chave_4d = mapa_curto_para_chave.get(escolha_curta, default_chave)
-    mes_sel_int, ano_sel_int = map(int, filtro_chave_4d.split("/"))
+    if not mes_atual or mes_atual not in meses_abreviados:
+        mes_atual = meses_abreviados[st.session_state["mes_idx_nav"]]
+
+    ano_sel_int = int(st.session_state["ano_nav"])
+    mes_sel_int = int(mes_map[mes_atual])
+
+    st.session_state["ano_selecionado"] = str(ano_sel_int)
+    st.session_state["mes_selecionado"] = mes_atual
+
+    filtro_chave_4d = f"{mes_sel_int:02d}/{ano_sel_int:04d}"
     filtro_chave_2d = f"{mes_sel_int:02d}/{str(ano_sel_int)[-2:]}"
     rotulos_compativeis = {filtro_chave_4d, filtro_chave_2d}
-
-    if not df_base.empty:
-        df_m = df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_compativeis)].copy()        
-        # Filtra os dados do mês
-        st.session_state["mes_selecionado"] = escolha_curta
-        mes_atual = escolha_curta
-        filtro_chave_4d = mapa_curto_para_chave.get(escolha_curta, default_chave)
-        mes_sel_int, ano_sel_int = map(int, filtro_chave_4d.split("/"))
-        filtro_chave_2d = f"{mes_sel_int:02d}/{str(ano_sel_int)[-2:]}"
-        rotulos_compativeis = {filtro_chave_4d, filtro_chave_2d}
 
     if not df_base.empty:
         df_m = df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_compativeis)].copy()
