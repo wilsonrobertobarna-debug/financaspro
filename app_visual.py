@@ -1962,7 +1962,15 @@ if "💰" in st.session_state.page:
     if not df_base.empty:
         df_m = df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_compativeis)].copy()        
         # Filtra os dados do mês
-        df_m = df_base[df_base['Mes_Ano'] == filtro_mes].copy()
+        st.session_state["mes_selecionado"] = escolha_curta
+        mes_atual = escolha_curta
+        filtro_chave_4d = mapa_curto_para_chave.get(escolha_curta, default_chave)
+        mes_sel_int, ano_sel_int = map(int, filtro_chave_4d.split("/"))
+        filtro_chave_2d = f"{mes_sel_int:02d}/{str(ano_sel_int)[-2:]}"
+        rotulos_compativeis = {filtro_chave_4d, filtro_chave_2d}
+
+if not df_base.empty:
+    df_m = df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_compativeis)].copy()
         
         # --- IDENTIFICAÇÃO DE BANCOS EM MOEDA ESTRANGEIRA ---
         bancos_estrangeiros = []
