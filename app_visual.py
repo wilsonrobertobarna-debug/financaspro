@@ -2194,10 +2194,6 @@ if "💰" in st.session_state.page:
                     )
         else:
             st.info(f"O gráfico está vazio. Verifique se existem lançamentos do tipo 'Despesa' em {mes_atual}.")        
-       
-        
-    st.markdown("---")
-    st.subheader("💳 Metas vs Realizado (Cartões de Crédito)")
     
     # =========================================================================
     # 💳 CONTROLE E GRÁFICO DE CARTÕES DE CRÉDITO (SINCRONIZADO)
