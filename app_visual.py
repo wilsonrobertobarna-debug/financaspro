@@ -2196,7 +2196,7 @@ if "💰" in st.session_state.page:
             st.info(f"O gráfico está vazio. Verifique se existem lançamentos do tipo 'Despesa' em {mes_atual}.")        
     
     # =========================================================================
-    # 💳 CONTROLE E GRÁFICO DE CARTÕES DE CRÉDITO (SINCRONIZADO)
+    # 💳 CONTROLE E GRÁFICO DE CARTÕES DE CRÉDITO (SINCRONIZADO + SETAS)
     # =========================================================================
     from datetime import datetime, timezone, timedelta
 
@@ -2231,18 +2231,54 @@ if "💰" in st.session_state.page:
         else:
             st.session_state["pills_cartoes"] = st.session_state.get("pills_topo", mes_atual_rotulo_br)
 
-    mes_escolhido_cartao = st.pills(
-        "Período dos Cartões:",
-        meses_abreviados_cartao,
-        selection_mode="single",
-        key="pills_cartoes",
-        on_change=sync_cartoes
-    )
+    def _voltar_mes_cartao():
+        m_idx = st.session_state.get("mes_idx_nav", agora_br_cartoes.month - 1)
+        a_val = st.session_state.get("ano_nav", agora_br_cartoes.year)
+        if m_idx == 0:
+            st.session_state["mes_idx_nav"] = 11
+            st.session_state["ano_nav"] = a_val - 1
+        else:
+            st.session_state["mes_idx_nav"] = m_idx - 1
+        novo_rotulo = meses_abreviados_cartao[st.session_state["mes_idx_nav"]]
+        st.session_state["pills_cartoes"] = novo_rotulo
+        st.session_state["pills_topo"] = novo_rotulo
+        st.session_state["mes_selecionado"] = novo_rotulo
+        st.session_state["ano_selecionado"] = str(st.session_state["ano_nav"])
+
+    def _avancar_mes_cartao():
+        m_idx = st.session_state.get("mes_idx_nav", agora_br_cartoes.month - 1)
+        a_val = st.session_state.get("ano_nav", agora_br_cartoes.year)
+        if m_idx == 11:
+            st.session_state["mes_idx_nav"] = 0
+            st.session_state["ano_nav"] = a_val + 1
+        else:
+            st.session_state["mes_idx_nav"] = m_idx + 1
+        novo_rotulo = meses_abreviados_cartao[st.session_state["mes_idx_nav"]]
+        st.session_state["pills_cartoes"] = novo_rotulo
+        st.session_state["pills_topo"] = novo_rotulo
+        st.session_state["mes_selecionado"] = novo_rotulo
+        st.session_state["ano_selecionado"] = str(st.session_state["ano_nav"])
+
+    c_esq_cart, c_meio_cart, c_dir_cart = st.columns([1, 10, 1])
+
+    with c_esq_cart:
+        st.button("◀", key="btn_cart_ant", on_click=_voltar_mes_cartao, use_container_width=True)
+
+    with c_meio_cart:
+        mes_escolhido_cartao = st.pills(
+            f"Período dos Cartões ({st.session_state.get('pills_cartoes', mes_atual_rotulo_br)}/{st.session_state.get('ano_nav', agora_br_cartoes.year)}):",
+            meses_abreviados_cartao,
+            selection_mode="single",
+            key="pills_cartoes",
+            on_change=sync_cartoes
+        )
+
+    with c_dir_cart:
+        st.button("▶", key="btn_cart_prox", on_click=_avancar_mes_cartao, use_container_width=True)
 
     if not mes_escolhido_cartao or mes_escolhido_cartao not in mes_map_cartao:
         mes_escolhido_cartao = st.session_state.get("pills_cartoes", mes_atual_rotulo_br)
 
-    # Usa o ano selecionado no topo (ou ano atual de Brasília como fallback)
     ano_cartao_int = int(st.session_state.get("ano_nav", st.session_state.get("ano_selecionado", agora_br_cartoes.year)))
     mes_cartao_mm = mes_map_cartao.get(mes_escolhido_cartao, f"{agora_br_cartoes.month:02d}")
     filtro_cartao_4d = f"{mes_cartao_mm}/{ano_cartao_int:04d}"
@@ -2261,7 +2297,7 @@ if "💰" in st.session_state.page:
         "Mastercard - 8112": "8112",
         "Visa Gold - 0132": "0132",
         "Visa - Mercado Pago": "Mercado Pago",
-        "Itau Gold": "itau"  # Busca o termo "itau" com segurança para o Itaú Gold
+        "Itau Gold": "itau"
     }
 
     lista_cartoes_controle = list(mapeamento_cartoes.keys())
@@ -2270,17 +2306,14 @@ if "💰" in st.session_state.page:
 
     if coluna_banco and not df_m_cartoes.empty:
         for nome_oficial, termo_busca in mapeamento_cartoes.items():
-            # Máscara base: pega apenas o que é Despesa e do banco correto
             mask = (df_m_cartoes["Tipo"] == "Despesa") & (df_m_cartoes[coluna_banco].astype(str).str.contains(termo_busca, case=False, na=False))
 
-            # BLINDA CONTRA TRANSFERÊNCIAS E PAGAMENTOS:
             if "Descrição" in df_m_cartoes.columns:
                 mask = mask & (~df_m_cartoes["Descrição"].astype(str).str.contains("Pagamento|Fatura|Pgto|cartão de credito|Transferência|Transf", case=False, na=False))
 
             if "Categoria" in df_m_cartoes.columns:
                 mask = mask & (~df_m_cartoes["Categoria"].astype(str).str.contains("Transferência|Transf|Cartão", case=False, na=False))
 
-            # BLINDA CARTÕES ESPECÍFICOS (Inter e Mercado Pago)
             if termo_busca == "Inter":
                 mask = mask & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão", case=False, na=False)) & (~df_m_cartoes[coluna_banco].astype(str).str.contains("Pendência|Boleto|Empréstimo", case=False, na=False))
             elif termo_busca == "Mercado Pago":
@@ -2391,7 +2424,6 @@ if "💰" in st.session_state.page:
     eh_mes_ano_atual_br = (ano_cartao_int == agora_br_cartoes.year and mes_cartao_int == agora_br_cartoes.month)
     periodo_cartao_passado = (ano_cartao_int, mes_cartao_int) < (agora_br_cartoes.year, agora_br_cartoes.month)
 
-    # MAPEAMENTO MANUAL EXATO DOS DIAS DE FECHAMENTO
     dias_fechamento_map = {
         "mastercard - inter": 14,
         "inter": 14,
@@ -2424,15 +2456,15 @@ if "💰" in st.session_state.page:
 
         if "pago" in status_bruto and "não" not in status_bruto:
             status_fatura = "Pago"
-            cor_status = "#2e7d32"  # Verde
+            cor_status = "#2e7d32"
             emoji_status = "✅"
         elif periodo_cartao_passado or (eh_mes_ano_atual_br and dia_hoje >= dia_fechamento):
             status_fatura = "Fechada"
-            cor_status = "#e65100"  # Laranja / Âmbar
+            cor_status = "#e65100"
             emoji_status = "🔒"
         else:
             status_fatura = "Aberta"
-            cor_status = "#1976d2"  # Azul
+            cor_status = "#1976d2"
             emoji_status = "🔓"
 
         if meta_teto > 0:
@@ -2462,133 +2494,114 @@ if "💰" in st.session_state.page:
                 f"</div>",
                 unsafe_allow_html=True
             )
-                        
-                 # =========================================================================
-                 # =========================================================================
-        
-        
-# --- COMPARATIVO MENSAL EFICIENTE (AJUSTADO PARA 3 MESES COM DETALHAMENTO) ---
+
+    # --- COMPARATIVO MENSAL EFICIENTE (AJUSTADO PARA 3 MESES COM VIRADA DE ANO) ---
     st.subheader("🔄 Comparativo: 3 Meses (Retrasado, Anterior e Atual)")
-    
-    # 1. Seletor de Visão (Radio)
+
     modo_visao = st.radio(
         "Modo de Visualização do Comparativo:",
         ["Visão Geral (Por Categoria)", "Visão Detalhada (Desmembrar Categoria Específica)"],
         horizontal=True,
         key="radio_modo_visao_comparativo"
     )
-    
-    # 2. Obter o número do mês atual a partir da seleção
-    mes_map = {"Jan": 1, "Fev": 2, "Mar": 3, "Abr": 4, "Mai": 5, "Jun": 6, 
-               "Jul": 7, "Ago": 8, "Set": 9, "Out": 10, "Nov": 11, "Dez": 12}
-    
-    mes_atual_num = mes_map[mes_atual]
-    
-    # Cálculo seguro dos 3 meses (lida com a virada de ano se necessário)
-    if mes_atual_num == 1:
-        mes_anterior_num = 12
-        mes_retrasado_num = 11
-    elif mes_atual_num == 2:
-        mes_anterior_num = 1
-        mes_retrasado_num = 12
-    else:
-        mes_anterior_num = mes_atual_num - 1
-        mes_retrasado_num = mes_atual_num - 2
 
-    # 3. Preparar os dados (convertendo a coluna de vencimento para data e limpando textos)
+    mes_map_num = {
+        "Jan": 1, "Fev": 2, "Mar": 3, "Abr": 4, "Mai": 5, "Jun": 6,
+        "Jul": 7, "Ago": 8, "Set": 9, "Out": 10, "Nov": 11, "Dez": 12
+    }
+
+    mes_base_comp = st.session_state.get("pills_topo", mes_atual_rotulo_br)
+    mes_atual_num = mes_map_num.get(mes_base_comp, agora_br_cartoes.month)
+    ano_base_comp = int(st.session_state.get("ano_nav", st.session_state.get("ano_selecionado", agora_br_cartoes.year)))
+
+    janela_comp = []
+    a_c, m_c = ano_base_comp, mes_atual_num
+    for _ in range(3):
+        janela_comp.append((a_c, m_c))
+        if m_c == 1:
+            m_c, a_c = 12, a_c - 1
+        else:
+            m_c -= 1
+    janela_comp.reverse()
+
+    (ano_retrasado_num, mes_retrasado_num), (ano_anterior_num, mes_anterior_num), (ano_atual_num, mes_atual_num) = janela_comp
+
     df_comp = df_base.copy()
-    
-    # --- BLOCO DE HIGIENIZAÇÃO DE TEXTO (Padroniza Beneficiário e Categoria) ---
-    df_comp['Beneficiário'] = df_comp['Beneficiário'].astype(str).str.strip().str.title()
-    df_comp['Categoria'] = df_comp['Categoria'].astype(str).str.strip().str.title()
-    # -------------------------------------------------------------------------
-    
-    # --- BLOCO DE SEGURANÇA PARA DATAS ---
-    df_comp['Vencimento'] = pd.to_datetime(df_comp['Vencimento'], dayfirst=True, errors='coerce')
-    
-    ano_atual = pd.Timestamp.now().year
-    
-    # Filtra os 3 meses contemplando a virada de ano se houver
-    meses_alvo = [mes_retrasado_num, mes_anterior_num, mes_atual_num]
-    
-    if 12 in meses_alvo and mes_atual_num in [1, 2]:
-        df_comp = df_comp[
-            ((df_comp['Vencimento'].dt.year == ano_atual) & (df_comp['Vencimento'].dt.month.isin(meses_alvo))) |
-            ((df_comp['Vencimento'].dt.year == ano_atual - 1) & (df_comp['Vencimento'].dt.month.isin(meses_alvo)))
-        ].copy()
-    else:
-        df_comp = df_comp[
-            (df_comp['Vencimento'].dt.year == ano_atual) & 
-            (df_comp['Vencimento'].dt.month.isin(meses_alvo))
-        ].copy()
-    
-    # Filtramos apenas despesas
-    df_comp = df_comp[df_comp['Tipo'] == 'Despesa']
+    if not df_comp.empty:
+        if "Beneficiário" in df_comp.columns:
+            df_comp["Beneficiário"] = df_comp["Beneficiário"].astype(str).str.strip().str.title()
+        if "Categoria" in df_comp.columns:
+            df_comp["Categoria"] = df_comp["Categoria"].astype(str).str.strip().str.title()
 
-    # 4. Lógica de Visão Geral vs Visão Detalhada com Seleção de Categoria
-    if modo_visao == "Visão Detalhada (Desmembrar Categoria Específica)":
-        categorias_disponiveis = sorted(df_comp['Categoria'].dropna().unique().tolist())
-        
+        df_comp["Vencimento"] = pd.to_datetime(df_comp["Vencimento"], dayfirst=True, errors="coerce")
+
+        mask_janela = pd.Series(False, index=df_comp.index)
+        for a_j, m_j in janela_comp:
+            mask_janela = mask_janela | ((df_comp["Vencimento"].dt.year == a_j) & (df_comp["Vencimento"].dt.month == m_j))
+
+        df_comp = df_comp[mask_janela].copy()
+        if "Tipo" in df_comp.columns:
+            df_comp = df_comp[df_comp["Tipo"] == "Despesa"]
+
+    if modo_visao == "Visão Detalhada (Desmembrar Categoria Específica)" and not df_comp.empty:
+        categorias_disponiveis = sorted(df_comp["Categoria"].dropna().unique().tolist())
+
         if categorias_disponiveis:
             cat_selecionada = st.selectbox(
                 "📂 Selecione a Categoria para Detalhar:",
                 categorias_disponiveis,
                 key="select_cat_detalhe_comp"
             )
-            # Filtra estritamente pela categoria escolhida
-            df_comp = df_comp[df_comp['Categoria'] == cat_selecionada]
+            df_comp = df_comp[df_comp["Categoria"] == cat_selecionada]
         else:
             st.info("Nenhuma categoria encontrada para o período.")
 
-        # AGRUPAMENTO ESTRITO POR BENEFICIÁRIO (Ignora Descrição, Banco, etc.)
-        df_agrupado = df_comp.groupby(['Beneficiário', df_comp['Vencimento'].dt.month], as_index=False)['V_Num'].sum()
+        if not df_comp.empty:
+            df_agrupado = df_comp.groupby(["Beneficiário", df_comp["Vencimento"].dt.month], as_index=False)["V_Num"].sum()
+            df_pivot = df_agrupado.pivot_table(
+                index="Beneficiário",
+                columns="Vencimento",
+                values="V_Num",
+                aggfunc="sum"
+            ).fillna(0)
+        else:
+            df_pivot = pd.DataFrame()
+    elif not df_comp.empty:
+        df_agrupado = df_comp.groupby(["Categoria", df_comp["Vencimento"].dt.month], as_index=False)["V_Num"].sum()
         df_pivot = df_agrupado.pivot_table(
-            index='Beneficiário',
-            columns='Vencimento',
-            values='V_Num',
-            aggfunc='sum'
+            index="Categoria",
+            columns="Vencimento",
+            values="V_Num",
+            aggfunc="sum"
         ).fillna(0)
     else:
-        # Visão Geral agrupa por Categoria
-        df_agrupado = df_comp.groupby(['Categoria', df_comp['Vencimento'].dt.month], as_index=False)['V_Num'].sum()
-        df_pivot = df_agrupado.pivot_table(
-            index='Categoria',
-            columns='Vencimento',
-            values='V_Num',
-            aggfunc='sum'
-        ).fillna(0)
-    
-    # Garante que as colunas dos 3 meses existam no DataFrame mesmo se alguma estiver zerada
+        df_pivot = pd.DataFrame()
+
     for m in [mes_retrasado_num, mes_anterior_num, mes_atual_num]:
         if m not in df_pivot.columns:
             df_pivot[m] = 0.0
 
-    # Mapeamento dos nomes dos meses para as colunas reais
-    nomes_meses_inv = {v: k for k, v in mes_map.items()}
-    col_retrasado_nome = nomes_meses_inv[mes_retrasado_num]
-    col_anterior_nome = nomes_meses_inv[mes_anterior_num]
-    col_atual_nome = nomes_meses_inv[mes_atual_num]
+    nomes_meses_inv = {v: k for k, v in mes_map_num.items()}
+    col_retrasado_nome = f"{nomes_meses_inv[mes_retrasado_num]}/{str(ano_retrasado_num)[-2:]}"
+    col_anterior_nome = f"{nomes_meses_inv[mes_anterior_num]}/{str(ano_anterior_num)[-2:]}"
+    col_atual_nome = f"{nomes_meses_inv[mes_atual_num]}/{str(ano_atual_num)[-2:]}"
 
-    colunas_renomeadas = {
-        mes_retrasado_num: col_retrasado_nome, 
-        mes_anterior_num: col_anterior_nome, 
+    df_pivot = df_pivot.rename(columns={
+        mes_retrasado_num: col_retrasado_nome,
+        mes_anterior_num: col_anterior_nome,
         mes_atual_num: col_atual_nome
-    }
-    df_pivot = df_pivot.rename(columns=colunas_renomeadas)
-    
-    # Mantém apenas as 3 colunas de interesse na ordem cronológica correta
+    })
+
     df_pivot = df_pivot[[col_retrasado_nome, col_anterior_nome, col_atual_nome]]
 
-    # 6. Cálculo das variações percentuais
-    df_pivot['Var. Retr.➔Ant. (%)'] = (
+    df_pivot["Var. Retr.➔Ant. (%)"] = (
         (df_pivot[col_anterior_nome] - df_pivot[col_retrasado_nome]) / df_pivot[col_retrasado_nome]
-    ).replace([float('inf'), -float('inf')], 0).fillna(0) * 100
+    ).replace([float("inf"), -float("inf")], 0).fillna(0) * 100
 
-    df_pivot['Var. Ant.➔Atual (%)'] = (
+    df_pivot["Var. Ant.➔Atual (%)"] = (
         (df_pivot[col_atual_nome] - df_pivot[col_anterior_nome]) / df_pivot[col_anterior_nome]
-    ).replace([float('inf'), -float('inf')], 0).fillna(0) * 100
+    ).replace([float("inf"), -float("inf")], 0).fillna(0) * 100
 
-    # --- DEFINIÇÃO DA FORMATAÇÃO ---
     formatacao = {
         col_retrasado_nome: "{:.2f}",
         col_anterior_nome: "{:.2f}",
@@ -2597,25 +2610,32 @@ if "💰" in st.session_state.page:
         "Var. Ant.➔Atual (%)": "{:.2f}%"
     }
 
-    # Exibição no Streamlit
     st.dataframe(df_pivot.style.format(formatacao), use_container_width=True)
-        
-    
+
     # --- FILTRO DE ALERTA: PENDÊNCIAS DO PERÍODO ---
     st.subheader("🔔 Monitor de Pendências do Período")
-    
-    # Filtra apenas o que está pendente E pertence ao mês selecionado (trazendo Receitas e Despesas)
-    df_pendente_mes = df_base[(df_base['Status'].str.lower() == 'pendente') & (df_base['Mes_Ano'] == filtro_mes)].copy()
-    
+
+    rotulos_pend_compativeis = {
+        f"{mes_atual_num:02d}/{ano_atual_num:04d}",
+        f"{mes_atual_num:02d}/{str(ano_atual_num)[-2:]}"
+    }
+    rotulo_pend_visual = f"{nomes_meses_inv[mes_atual_num]}/{str(ano_atual_num)[-2:]}"
+
+    df_pendente_mes = (
+        df_base[
+            (df_base["Status"].astype(str).str.lower() == "pendente") &
+            (df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_pend_compativeis))
+        ].copy()
+        if not df_base.empty else pd.DataFrame()
+    )
+
     if not df_pendente_mes.empty:
-        # Ordena por vencimento de forma crescente (mais próximo no topo)
-        df_pendente_mes = df_pendente_mes.sort_values(by='Vencimento', ascending=True)
-        
-        st.warning(f"⚠️ Atenção: Você tem {len(df_pendente_mes)} lançamento(s) pendente(s) em {mes_atual}/26!")
-        
-        # --- BUSCA INTELIGENTE DE COLUNAS ID E BENEFICIÁRIO ---
-        col_id_real = next((c for c in ['ID', 'Id', 'id', 'Código', 'Codigo'] if c in df_pendente_mes.columns), None)
-        col_ben_real = next((c for c in ['Beneficiário', 'Beneficiario', 'Favorecido'] if c in df_pendente_mes.columns), None)
+        df_pendente_mes = df_pendente_mes.sort_values(by="Vencimento", ascending=True)
+
+        st.warning(f"⚠️ Atenção: Você tem {len(df_pendente_mes)} lançamento(s) pendente(s) em {rotulo_pend_visual}!")
+
+        col_id_real = next((c for c in ["ID", "Id", "id", "Código", "Codigo"] if c in df_pendente_mes.columns), None)
+        col_ben_real = next((c for c in ["Beneficiário", "Beneficiario", "Favorecido"] if c in df_pendente_mes.columns), None)
 
         if col_id_real:
             def formata_id_pend(val):
@@ -2627,47 +2647,43 @@ if "💰" in st.session_state.page:
                 except:
                     return str(val).strip()
 
-            df_pendente_mes['ID_Exibicao'] = df_pendente_mes[col_id_real].apply(formata_id_pend)
+            df_pendente_mes["ID_Exibicao"] = df_pendente_mes[col_id_real].apply(formata_id_pend)
         else:
-            df_pendente_mes['ID_Exibicao'] = ""
+            df_pendente_mes["ID_Exibicao"] = ""
 
         if col_ben_real:
-            df_pendente_mes['Beneficiário_Exibicao'] = df_pendente_mes[col_ben_real].fillna("").astype(str).str.strip()
+            df_pendente_mes["Beneficiário_Exibicao"] = df_pendente_mes[col_ben_real].fillna("").astype(str).str.strip()
         else:
-            df_pendente_mes['Beneficiário_Exibicao'] = ""
+            df_pendente_mes["Beneficiário_Exibicao"] = ""
 
-        # Define as colunas que vão aparecer, garantindo que 'ID', 'Tipo' e 'Beneficiário' estejam visíveis
-        colunas_exibir = ['ID_Exibicao', 'Tipo', 'Vencimento', 'Beneficiário_Exibicao', 'Descrição', 'Banco', 'Valor', 'Categoria']
+        colunas_exibir = ["ID_Exibicao", "Tipo", "Vencimento", "Beneficiário_Exibicao", "Descrição", "Banco", "Valor", "Categoria"]
         colunas_disponiveis = [col for col in colunas_exibir if col in df_pendente_mes.columns]
-        
+
         df_mostrar = df_pendente_mes[colunas_disponiveis].copy()
 
         renomear_cols = {}
-        if 'ID_Exibicao' in df_mostrar.columns:
-            renomear_cols['ID_Exibicao'] = 'ID'
-        if 'Beneficiário_Exibicao' in df_mostrar.columns:
-            renomear_cols['Beneficiário_Exibicao'] = 'Beneficiário'
+        if "ID_Exibicao" in df_mostrar.columns:
+            renomear_cols["ID_Exibicao"] = "ID"
+        if "Beneficiário_Exibicao" in df_mostrar.columns:
+            renomear_cols["Beneficiário_Exibicao"] = "Beneficiário"
         if renomear_cols:
             df_mostrar = df_mostrar.rename(columns=renomear_cols)
-        
-        # 🎨 Função de xurumela para colorir as letras do Tipo (Receita = Verde, Despesa = Vermelho)
+
         def colorir_tipo(val):
             val_str = str(val).lower()
-            if 'receita' in val_str or 'entrada' in val_str:
-                return 'color: #27ae60; font-weight: bold;'  # Verde bonito
-            elif 'despesa' in val_str or 'saída' in val_str or 'saida' in val_str:
-                return 'color: #c0392b; font-weight: bold;'  # Vermelho elegante
-            return ''
+            if "receita" in val_str or "entrada" in val_str:
+                return "color: #27ae60; font-weight: bold;"
+            elif "despesa" in val_str or "saída" in val_str or "saida" in val_str:
+                return "color: #c0392b; font-weight: bold;"
+            return ""
 
-        # Aplica o estilo na coluna Tipo (se ela existir na seleção)
-        if 'Tipo' in df_mostrar.columns:
-            df_estilizado = df_mostrar.style.map(colorir_tipo, subset=['Tipo'])
+        if "Tipo" in df_mostrar.columns:
+            df_estilizado = df_mostrar.style.map(colorir_tipo, subset=["Tipo"])
             st.dataframe(df_estilizado, use_container_width=True, hide_index=True)
         else:
             st.dataframe(df_mostrar, use_container_width=True, hide_index=True)
-            
     else:
-        st.success(f"✅ Tudo limpo! Nenhuma pendência para {mes_atual}/26.")
+        st.success(f"✅ Tudo limpo! Nenhuma pendência para {rotulo_pend_visual}.")
         
         
     # =================================================================v
