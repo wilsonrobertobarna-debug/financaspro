@@ -1871,6 +1871,28 @@ if "💰" in st.session_state.page:
     st.markdown("""<style>.block-container { padding-top: 0rem; padding-bottom: 0rem; }</style>""", unsafe_allow_html=True)
     st.subheader("🛡️ FinançasPro Wilson")
 
+    st.markdown("""
+    <style>
+    /* Aumenta o tamanho da fonte e a área de clique das setas de navegação */
+    div[class*="st-key-btn_mes_ant"] button p,
+    div[class*="st-key-btn_mes_prox"] button p,
+    div[class*="st-key-btn_cart_ant"] button p,
+    div[class*="st-key-btn_cart_prox"] button p {
+        font-size: 24px !important;
+        font-weight: bold !important;
+        line-height: 1 !important;
+    }
+
+    div[class*="st-key-btn_mes_ant"] button,
+    div[class*="st-key-btn_mes_prox"] button,
+    div[class*="st-key-btn_cart_ant"] button,
+    div[class*="st-key-btn_cart_prox"] button {
+        min-height: 44px !important;
+        padding: 4px 10px !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+    
 # 1. BARRINHA DE MESES (TOPO)
     meses_abreviados = [
         "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", 
