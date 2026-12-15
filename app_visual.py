@@ -386,7 +386,6 @@ def conectar():
         return gspread.authorize(Credentials.from_service_account_info(final_creds, scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]))
     except Exception as e:
         st.error(f"Erro: {e}"); st.stop()
-
 @st.cache_resource(ttl=300)
 def obter_planilha_e_abas(_client):
     tente:
@@ -398,6 +397,7 @@ def obter_planilha_e_abas(_client):
  aba_bancos = Nenhum
         retorno planilha, aba_base, aba_bancos
     exceto Exceção: retorno Nenhum, Nenhum, Nenhum
+
 
 # FUNÇÕES DE CARREGAMENTO DIRETO
 def carregar_dados_gs():
