@@ -2232,14 +2232,9 @@ if "💰" in st.session_state.page:
         else:
             st.info(f"O gráfico está vazio. Verifique se existem lançamentos do tipo 'Despesa' em {mes_atual}.")        
     
-    # =========================================================================
+     # =========================================================================
     # 💳 CONTROLE E GRÁFICO DE CARTÕES DE CRÉDITO (SINCRONIZADO + SETAS)
     # =========================================================================
-    from datetime import datetime, timezone, timedelta
-
-    fuso_br_cartoes = timezone(timedelta(hours=-3))
-    agora_br_cartoes = datetime.now(fuso_br_cartoes)
-
     st.markdown("---")
     st.subheader("💳 Metas vs Realizado (Cartões de Crédito)")
 
@@ -2253,24 +2248,16 @@ if "💰" in st.session_state.page:
         "Jul": "07", "Ago": "08", "Set": "09", "Out": "10", "Nov": "11", "Dez": "12"
     }
 
-    mes_atual_rotulo_br = meses_abreviados_cartao[agora_br_cartoes.month - 1]
-
-    if "pills_cartoes" not in st.session_state or st.session_state["pills_cartoes"] not in meses_abreviados_cartao:
-        st.session_state["pills_cartoes"] = st.session_state.get("pills_topo", mes_atual_rotulo_br)
-
-    # Callback quando clica na barrinha dos cartões
-    def sync_cartoes():
-        clicado_c = st.session_state.get("pills_cartoes")
-        if clicado_c in meses_abreviados_cartao:
-            st.session_state["pills_topo"] = clicado_c
-            st.session_state["mes_idx_nav"] = meses_abreviados_cartao.index(clicado_c)
-            st.session_state["mes_selecionado"] = clicado_c
-        else:
-            st.session_state["pills_cartoes"] = st.session_state.get("pills_topo", mes_atual_rotulo_br)
+    if "ano_nav" not in st.session_state:
+        st.session_state["ano_nav"] = agora_br.year
+    if "mes_idx_nav" not in st.session_state:
+        st.session_state["mes_idx_nav"] = agora_br.month - 1
+    if "pills_cartoes" not in st.session_state:
+        st.session_state["pills_cartoes"] = meses_abreviados_cartao[st.session_state["mes_idx_nav"]]
 
     def _voltar_mes_cartao():
-        m_idx = st.session_state.get("mes_idx_nav", agora_br_cartoes.month - 1)
-        a_val = st.session_state.get("ano_nav", agora_br_cartoes.year)
+        m_idx = st.session_state["mes_idx_nav"]
+        a_val = st.session_state["ano_nav"]
         if m_idx == 0:
             st.session_state["mes_idx_nav"] = 11
             st.session_state["ano_nav"] = a_val - 1
@@ -2279,12 +2266,10 @@ if "💰" in st.session_state.page:
         novo_rotulo = meses_abreviados_cartao[st.session_state["mes_idx_nav"]]
         st.session_state["pills_cartoes"] = novo_rotulo
         st.session_state["pills_topo"] = novo_rotulo
-        st.session_state["mes_selecionado"] = novo_rotulo
-        st.session_state["ano_selecionado"] = str(st.session_state["ano_nav"])
 
     def _avancar_mes_cartao():
-        m_idx = st.session_state.get("mes_idx_nav", agora_br_cartoes.month - 1)
-        a_val = st.session_state.get("ano_nav", agora_br_cartoes.year)
+        m_idx = st.session_state["mes_idx_nav"]
+        a_val = st.session_state["ano_nav"]
         if m_idx == 11:
             st.session_state["mes_idx_nav"] = 0
             st.session_state["ano_nav"] = a_val + 1
@@ -2293,89 +2278,188 @@ if "💰" in st.session_state.page:
         novo_rotulo = meses_abreviados_cartao[st.session_state["mes_idx_nav"]]
         st.session_state["pills_cartoes"] = novo_rotulo
         st.session_state["pills_topo"] = novo_rotulo
-        st.session_state["mes_selecionado"] = novo_rotulo
-        st.session_state["ano_selecionado"] = str(st.session_state["ano_nav"])
 
-    c_esq_cart, c_meio_cart, c_dir_cart = st.columns([1, 10, 1])
+    def sync_cartoes():
+        clicado_c = st.session_state.get("pills_cartoes")
+        if clicado_c in meses_abreviados_cartao:
+            st.session_state["mes_idx_nav"] = meses_abreviados_cartao.index(clicado_c)
+            st.session_state["pills_topo"] = clicado_c
+        else:
+            st.session_state["pills_cartoes"] = meses_abreviados_cartao[st.session_state["mes_idx_nav"]]
 
-    with c_esq_cart:
+    c_esq_c, c_meio_c, c_dir_c = st.columns([1, 10, 1], vertical_alignment="center")
+
+    with c_esq_c:
         st.button("◀", key="btn_cart_ant", on_click=_voltar_mes_cartao, use_container_width=True)
 
-    with c_meio_cart:
+    with c_meio_c:
         mes_escolhido_cartao = st.pills(
-            f"Período dos Cartões ({st.session_state.get('pills_cartoes', mes_atual_rotulo_br)}/{st.session_state.get('ano_nav', agora_br_cartoes.year)}):",
+            f"Período dos Cartões ({meses_abreviados_cartao[st.session_state['mes_idx_nav']]}/{st.session_state['ano_nav']}):",
             meses_abreviados_cartao,
             selection_mode="single",
             key="pills_cartoes",
             on_change=sync_cartoes
         )
 
-    with c_dir_cart:
+    with c_dir_c:
         st.button("▶", key="btn_cart_prox", on_click=_avancar_mes_cartao, use_container_width=True)
 
     if not mes_escolhido_cartao or mes_escolhido_cartao not in mes_map_cartao:
-        mes_escolhido_cartao = st.session_state.get("pills_cartoes", mes_atual_rotulo_br)
+        mes_escolhido_cartao = meses_abreviados_cartao[st.session_state["mes_idx_nav"]]
+    else:
+        st.session_state["mes_idx_nav"] = meses_abreviados_cartao.index(mes_escolhido_cartao)
 
-    ano_cartao_int = int(st.session_state.get("ano_nav", st.session_state.get("ano_selecionado", agora_br_cartoes.year)))
-    mes_cartao_mm = mes_map_cartao.get(mes_escolhido_cartao, f"{agora_br_cartoes.month:02d}")
-    filtro_cartao_4d = f"{mes_cartao_mm}/{ano_cartao_int:04d}"
-    filtro_cartao_2d = f"{mes_cartao_mm}/{str(ano_cartao_int)[-2:]}"
-    rotulos_cartao_compativeis = {filtro_cartao_4d, filtro_cartao_2d}
+    ano_cartao_int = int(st.session_state["ano_nav"])
+    mes_cartao_int = int(mes_map_cartao[mes_escolhido_cartao])
 
-    df_m_cartoes = (
-        df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(rotulos_cartao_compativeis)].copy()
-        if not df_base.empty else pd.DataFrame()
+    mm_cartao = f"{mes_cartao_int:02d}"
+    ano_4d_cartao = f"{ano_cartao_int:04d}"
+    ano_2d_cartao = str(ano_cartao_int)[-2:]
+    filtros_mes_cartao = [f"{mm_cartao}/{ano_4d_cartao}", f"{mm_cartao}/{ano_2d_cartao}"]
+
+    if "df_base" in locals() and not df_base.empty:
+        df_base_cartoes = df_base.copy()
+        mask_periodo = pd.Series(False, index=df_base_cartoes.index)
+
+        if "Mes_Ano" in df_base_cartoes.columns:
+            mask_periodo = mask_periodo | df_base_cartoes["Mes_Ano"].astype(str).str.strip().isin(filtros_mes_cartao)
+
+        if "Vencimento" in df_base_cartoes.columns:
+            dt_venc = pd.to_datetime(df_base_cartoes["Vencimento"], dayfirst=True, errors="coerce")
+            mask_periodo = mask_periodo | ((dt_venc.dt.month == mes_cartao_int) & (dt_venc.dt.year == ano_cartao_int))
+
+        df_m_cartoes = df_base_cartoes[mask_periodo].copy()
+    else:
+        df_m_cartoes = pd.DataFrame()
+
+    coluna_banco = next(
+        (col for col in ["Nome do Banco", "Banco", "Instituição", "Conta"] if col in df_m_cartoes.columns),
+        None
+    )
+    coluna_valor = "V_Num" if "V_Num" in df_m_cartoes.columns else next(
+        (col for col in ["Valor", "V_Num"] if col in df_m_cartoes.columns),
+        None
     )
 
-    coluna_banco = next((col for col in ["Nome do Banco", "Banco", "Instituição", "Conta"] if col in df_m_cartoes.columns), None)
-
     mapeamento_cartoes = {
-        "Mastercard - Inter": "Inter",
-        "Mastercard - 8112": "8112",
-        "Visa Gold - 0132": "0132",
-        "Visa - Mercado Pago": "Mercado Pago",
-        "Itau Gold": "itau"
+        "Mastercard - Inter": ["cartao mastercard - inter"],
+        "Mastercard - 8112": ["8112"],
+        "Visa Gold - 0132": ["0132", "visa golden 0132"],
+        "Visa - Mercado Pago": ["mercado pago", "mercadopago", "visa mercado pago"],
+        "Itau Gold": ["cartao itau gold", "itau gold"]
     }
 
     lista_cartoes_controle = list(mapeamento_cartoes.keys())
     dados_cartoes_calculados = []
     status_cartoes_mes = {}
 
-    if coluna_banco and not df_m_cartoes.empty:
+    def _norm_cartao(serie):
+        return (
+            serie.astype(str)
+            .str.strip()
+            .str.lower()
+            .str.normalize("NFKD")
+            .str.encode("ascii", errors="ignore")
+            .str.decode("utf-8")
+        )
+
+    if coluna_banco and coluna_valor and not df_m_cartoes.empty:
+        serie_banco_norm = _norm_cartao(df_m_cartoes[coluna_banco])
+
         for nome_oficial, termo_busca in mapeamento_cartoes.items():
-            mask_banco = df_m_cartoes[coluna_banco].astype(str).str.contains(termo_busca, case=False, na=False)
+            if isinstance(termo_busca, (list, tuple)):
+                termos_lista = [str(t).strip() for t in termo_busca if str(t).strip()]
+            else:
+                termos_lista = [str(termo_busca).strip()]
+
+            termos_norm = [_norm_cartao(pd.Series([t])).iloc[0] for t in termos_lista if t]
+            if not termos_norm:
+                termos_norm = [_norm_cartao(pd.Series([nome_oficial])).iloc[0]]
+
+            nome_norm = _norm_cartao(pd.Series([nome_oficial])).iloc[0]
+
+            if "8112" in nome_oficial or any("8112" in tn for tn in termos_norm):
+                mask_banco = serie_banco_norm.str.contains(r"\b8112\b", case=False, regex=True, na=False)
+            elif "0132" in nome_oficial or any("0132" in tn for tn in termos_norm):
+                mask_banco = (
+                    serie_banco_norm.str.contains(r"\b0132\b", case=False, regex=True, na=False)
+                    & (~serie_banco_norm.str.contains(r"mercado\s*pago|mercadopago", case=False, regex=True, na=False))
+                )
+            elif "inter" in nome_norm or any("inter" in tn for tn in termos_norm):
+                mask_banco = (
+                    serie_banco_norm.str.contains(r"\binter\b", case=False, regex=True, na=False)
+                    & serie_banco_norm.str.contains(r"cartao", case=False, regex=True, na=False)
+                    & (~serie_banco_norm.str.contains(r"pendencia|boleto|emprestimo|conta|pix", case=False, regex=True, na=False))
+                )
+            elif "mercado pago" in nome_norm or "mercadopago" in nome_norm or any("mercado" in tn for tn in termos_norm):
+                mask_banco = (
+                    serie_banco_norm.str.contains(r"mercado\s*pago|mercadopago", case=False, regex=True, na=False)
+                    & serie_banco_norm.str.contains(r"cartao|visa", case=False, regex=True, na=False)
+                    & (~serie_banco_norm.str.contains(
+                        r"\b0132\b|invest|cdb|cofrinho|poupanca|conta|emprestimo|boleto",
+                        case=False,
+                        regex=True,
+                        na=False,
+                    ))
+                )
+            elif "itau" in nome_norm or any("itau" in tn for tn in termos_norm):
+                mask_banco = (
+                    serie_banco_norm.str.contains(r"\bitau\b", case=False, regex=True, na=False)
+                    & serie_banco_norm.str.contains(r"cartao|gold", case=False, regex=True, na=False)
+                    & (~serie_banco_norm.str.contains(
+                        r"prev|invest|cofrinho|cdb|fabiana|wilson|vinicius|pendencia|boleto|emprestimo|conta|poupanca",
+                        case=False,
+                        regex=True,
+                        na=False,
+                    ))
+                )
+            else:
+                padrao_ou = "|".join(termos_norm)
+                mask_banco = serie_banco_norm.str.contains(padrao_ou, case=False, regex=True, na=False)
 
             if "Descrição" in df_m_cartoes.columns:
                 mask_banco = mask_banco & (~df_m_cartoes["Descrição"].astype(str).str.contains("Pagamento|Fatura|Pgto|cartão de credito|Transferência|Transf", case=False, na=False))
 
             if "Categoria" in df_m_cartoes.columns:
-                mask_banco = mask_banco & (~df_m_cartoes["Categoria"].astype(str).str.contains("Transferência|Transf|Cartão", case=False, na=False))
-
-            if termo_busca == "Inter":
-                mask_banco = mask_banco & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão", case=False, na=False)) & (~df_m_cartoes[coluna_banco].astype(str).str.contains("Pendência|Boleto|Empréstimo", case=False, na=False))
-            elif termo_busca == "Mercado Pago":
-                mask_banco = mask_banco & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão|Visa", case=False, na=False))
+                mask_banco = mask_banco & (~df_m_cartoes["Categoria"].astype(str).str.contains("Transferência|Transf", case=False, na=False))
 
             sub_df = df_m_cartoes[mask_banco].copy()
 
             if not sub_df.empty:
-                valores_abs = pd.to_numeric(sub_df["V_Num"], errors="coerce").fillna(0.0).abs()
+                valores_raw = pd.to_numeric(sub_df[coluna_valor], errors="coerce").fillna(0.0)
+                valores_abs = valores_raw.abs()
+                eh_negativo_planilha = valores_raw < 0
 
-                colunas_texto = [c for c in ["Tipo", "Movimento", "Operação", "Categoria", "Descrição"] if c in sub_df.columns]
-                if colunas_texto:
-                    texto_combinado = sub_df[colunas_texto].astype(str).agg(" ".join, axis=1).str.lower()
-                    eh_credito = texto_combinado.str.contains(
-                        r"crédit|credit|estorn|reembols|descont|bonif|abat|devol",
+                col_tipo = next((c for c in ["Tipo", "Movimento", "Operação"] if c in sub_df.columns), None)
+                if col_tipo:
+                    eh_receita = sub_df[col_tipo].astype(str).str.strip().str.lower().str.contains(
+                        r"receit|crédit|credit|estorn|reembols|abat|devol",
                         regex=True,
                         na=False,
                     )
                 else:
-                    eh_credito = pd.Series(False, index=sub_df.index)
+                    eh_receita = pd.Series(False, index=sub_df.index)
 
-                valores_liquidos = valores_abs.where(~eh_credito, -valores_abs)
+                colunas_desc = [c for c in ["Descrição", "Categoria"] if c in sub_df.columns]
+                if colunas_desc:
+                    texto_desc = sub_df[colunas_desc].astype(str).agg(" ".join, axis=1).str.lower()
+                    eh_credito_texto = texto_desc.str.contains(
+                        r"\bestorn|\breembols|\bdevol|\babat|\bcredito\b|\bcrédito\b",
+                        regex=True,
+                        na=False,
+                    )
+                else:
+                    eh_credito_texto = pd.Series(False, index=sub_df.index)
+
+                eh_abatimento = eh_receita | eh_credito_texto | eh_negativo_planilha
+                valores_liquidos = valores_abs.where(~eh_abatimento, -valores_abs)
                 gasto_total = float(valores_liquidos.sum())
             else:
+                valores_liquidos = pd.Series(dtype=float)
+                eh_abatimento = pd.Series(dtype=bool)
                 gasto_total = 0.0
+
+           
             dados_cartoes_calculados.append({"Nome do Banco": nome_oficial, "V_Num": gasto_total})
 
             if not sub_df.empty:
@@ -2388,11 +2472,6 @@ if "💰" in st.session_state.page:
                     status_cartoes_mes[nome_oficial] = "Pendente"
             else:
                 status_cartoes_mes[nome_oficial] = "Pendente"
-    else:
-        dados_cartoes_calculados = [{"Nome do Banco": c, "V_Num": 0.0} for c in lista_cartoes_controle]
-        for c in lista_cartoes_controle:
-            status_cartoes_mes[c] = "Pendente"
-
     # =========================================================================
     # 💳 RENDERIZAÇÃO DO GRÁFICO DE CARTÕES (COM VALORES ABREVIADOS EM 'k')
     # =========================================================================
@@ -2418,9 +2497,9 @@ if "💰" in st.session_state.page:
                             c_val_str = c_val_str.replace(",", ".")
                         try:
                             dict_metas[c_nome] = float(c_val_str)
-                        except:
+                        except Exception:
                             pass
-        except:
+        except Exception:
             pass
 
     df_cartoes_graph["Meta"] = df_cartoes_graph["Nome do Banco"].map(dict_metas).fillna(0.0)
@@ -2429,17 +2508,17 @@ if "💰" in st.session_state.page:
         def formata_valor_k(valor):
             if valor >= 1000 or valor <= -1000:
                 return f"{valor/1000:.1f}k".replace(".0k", "k")
-            else:
-                return f"{valor:.0f}"
+            return f"{valor:.0f}"
 
-        textos_realizado = [formata_valor_k(val) for val in df_cartoes_graph["V_Num"]]
+        y_realizado = [max(0.0, float(val)) for val in df_cartoes_graph["V_Num"]]
+        textos_realizado = [formata_valor_k(val) for val in y_realizado]
         textos_meta = [formata_valor_k(val) for val in df_cartoes_graph["Meta"]]
 
         fig_cartoes = go.Figure()
 
         fig_cartoes.add_trace(go.Bar(
             x=df_cartoes_graph["Nome do Banco"],
-            y=df_cartoes_graph["V_Num"],
+            y=y_realizado,
             name="Realizado",
             marker_color="#e74c3c",
             text=textos_realizado,
@@ -2474,10 +2553,10 @@ if "💰" in st.session_state.page:
     st.markdown("##### 🚦 Status de Utilização dos Cartões")
     cols_status = st.columns(len(lista_cartoes_controle))
 
-    dia_hoje = agora_br_cartoes.day
-    mes_cartao_int = int(mes_cartao_mm)
-    eh_mes_ano_atual_br = (ano_cartao_int == agora_br_cartoes.year and mes_cartao_int == agora_br_cartoes.month)
-    periodo_cartao_passado = (ano_cartao_int, mes_cartao_int) < (agora_br_cartoes.year, agora_br_cartoes.month)
+    hoje_dt = pd.Timestamp.today().normalize()
+    dia_hoje = hoje_dt.day
+    mes_atual_str = meses_abreviados_cartao[hoje_dt.month - 1]
+    ano_atual_int = hoje_dt.year
 
     dias_fechamento_map = {
         "mastercard - inter": 14,
@@ -2490,7 +2569,6 @@ if "💰" in st.session_state.page:
         "visa - mercado pago": 18,
         "mercado pago": 18,
         "itau gold": 19,
-        "itaú gold": 19,
         "itau": 19
     }
 
@@ -2499,7 +2577,7 @@ if "💰" in st.session_state.page:
         gasto_real = row["V_Num"]
         meta_teto = row["Meta"]
 
-        cartao_limpo = str(cartao_nome).strip().lower()
+        cartao_limpo = _norm_cartao(pd.Series([cartao_nome])).iloc[0]
         dia_fechamento = 15
 
         for chave, dia_fch in dias_fechamento_map.items():
@@ -2509,11 +2587,11 @@ if "💰" in st.session_state.page:
 
         status_bruto = str(status_cartoes_mes.get(cartao_nome, "")).strip().lower()
 
-        if "pago" in status_bruto and "não" not in status_bruto:
+        if "pago" in status_bruto and "nao" not in status_bruto and "não" not in status_bruto:
             status_fatura = "Pago"
             cor_status = "#2e7d32"
             emoji_status = "✅"
-        elif periodo_cartao_passado or (eh_mes_ano_atual_br and dia_hoje >= dia_fechamento):
+        elif ano_cartao_int == ano_atual_int and mes_escolhido_cartao == mes_atual_str and dia_hoje >= dia_fechamento:
             status_fatura = "Fechada"
             cor_status = "#e65100"
             emoji_status = "🔒"
