@@ -2628,7 +2628,7 @@ if "💰" in st.session_state.page:
                 unsafe_allow_html=True
             )
 
-    # --- COMPARATIVO MENSAL EFICIENTE (AJUSTADO PARA 3 MESES COM VIRADA DE ANO) ---
+# --- COMPARATIVO MENSAL EFICIENTE (AJUSTADO PARA 3 MESES COM VIRADA DE ANO) ---
     st.subheader("🔄 Comparativo: 3 Meses (Retrasado, Anterior e Atual)")
 
     modo_visao = st.radio(
@@ -2642,10 +2642,15 @@ if "💰" in st.session_state.page:
         "Jan": 1, "Fev": 2, "Mar": 3, "Abr": 4, "Mai": 5, "Jun": 6,
         "Jul": 7, "Ago": 8, "Set": 9, "Out": 10, "Nov": 11, "Dez": 12
     }
+    nomes_meses_inv = {v: k for k, v in mes_map_num.items()}
 
-    mes_base_comp = st.session_state.get("pills_topo", mes_atual_rotulo_br)
-    mes_atual_num = mes_map_num.get(mes_base_comp, agora_br_cartoes.month)
-    ano_base_comp = int(st.session_state.get("ano_nav", st.session_state.get("ano_selecionado", agora_br_cartoes.year)))
+    _data_ref = globals().get("agora_br_cartoes") or datetime.now()
+    _rotulo_padrao = globals().get("mes_atual_rotulo_br") or nomes_meses_inv.get(_data_ref.month, "Dez")
+    _pill_val = st.session_state.get("pills_topo")
+    mes_base_comp = _pill_val if _pill_val in mes_map_num else _rotulo_padrao
+
+    mes_atual_num = mes_map_num.get(mes_base_comp, _data_ref.month)
+    ano_base_comp = int(st.session_state.get("ano_nav", st.session_state.get("ano_selecionado", _data_ref.year)))
 
     janela_comp = []
     a_c, m_c = ano_base_comp, mes_atual_num
@@ -2710,11 +2715,15 @@ if "💰" in st.session_state.page:
     else:
         df_pivot = pd.DataFrame()
 
+    if df_pivot.empty:
+        indice_nome = "Beneficiário" if modo_visao == "Visão Detalhada (Desmembrar Categoria Específica)" else "Categoria"
+        df_pivot = pd.DataFrame(columns=[mes_retrasado_num, mes_anterior_num, mes_atual_num])
+        df_pivot.index.name = indice_nome
+
     for m in [mes_retrasado_num, mes_anterior_num, mes_atual_num]:
         if m not in df_pivot.columns:
             df_pivot[m] = 0.0
 
-    nomes_meses_inv = {v: k for k, v in mes_map_num.items()}
     col_retrasado_nome = f"{nomes_meses_inv[mes_retrasado_num]}/{str(ano_retrasado_num)[-2:]}"
     col_anterior_nome = f"{nomes_meses_inv[mes_anterior_num]}/{str(ano_anterior_num)[-2:]}"
     col_atual_nome = f"{nomes_meses_inv[mes_atual_num]}/{str(ano_atual_num)[-2:]}"
@@ -2744,7 +2753,6 @@ if "💰" in st.session_state.page:
     }
 
     st.dataframe(df_pivot.style.format(formatacao), use_container_width=True)
-
     # --- FILTRO DE ALERTA: PENDÊNCIAS DO PERÍODO ---
     st.subheader("🔔 Monitor de Pendências do Período")
 
