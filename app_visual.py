@@ -2341,7 +2341,7 @@ if "💰" in st.session_state.page:
     dados_cartoes_calculados = []
     status_cartoes_mes = {}
 
- if coluna_banco and not df_m_cartoes.empty:
+     if coluna_banco and not df_m_cartoes.empty:
         for nome_oficial, termo_busca in mapeamento_cartoes.items():
             mask_banco = df_m_cartoes[coluna_banco].astype(str).str.contains(termo_busca, case=False, na=False)
 
