@@ -392,7 +392,7 @@ def conectar():
           try:
             planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
             aba_base = planilha.get_worksheet(0)
-            tente:
+              try:
                 aba_bancos = planilha.worksheet("Banks")
             exceto Exceção:
  aba_bancos = Nenhum
