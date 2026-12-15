@@ -2358,24 +2358,23 @@ if "💰" in st.session_state.page:
 
             sub_df = df_m_cartoes[mask_banco].copy()
 
-            if not sub_df.empty:
-                tipo_col = sub_df["Tipo"].astype(str).str.strip().str.lower() if "Tipo" in sub_df.columns else pd.Series("", index=sub_df.index)
-                desc_col = sub_df["Descrição"].astype(str).str.strip().str.lower() if "Descrição" in sub_df.columns else pd.Series("", index=sub_df.index)
-                cat_col = sub_df["Categoria"].astype(str).str.strip().str.lower() if "Categoria" in sub_df.columns else pd.Series("", index=sub_df.index)
+            se Não sub_df.vazio:
+ valores_abs = pd.to_numeric(sub_df["V_Num"], erros="coercer").filha(0.0).ABS()
 
-                # Identifica linhas que são crédito / estorno / abatimento (mesmo que tenham entrado como "Despesa")
-                eh_credito = (
-                    tipo_col.str.contains("crédit|credit|estorn|reembols|descont|bonif", na=False)
-                    | desc_col.str.contains("crédit|credit|estorn|reembols|descont|bonif|seguro", na=False)
-                    | cat_col.str.contains("crédit|credit|estorn|reembols|descont|bonif", na=False)
-                )
+colunas_texto = [c para c em ["Tipo", "Movimento", "Operação", "Categoria", "Descrição"] se c em sub_df.colunas] se colunas_texto:
+                    texto_combinado = sub_df[colunas_texto].astype(Tamanho).agg(" ".join, eixo=1).Tamanho.lower()
+                    eh_credito = texto_combinado.Tamanho.contains(
+                        r"crédito|crédito|reversão|reembolsos|desconto|bônus|desconto|devolução",
+                        regex=Verdade,
+ on=Falso,
+                    )
+                else:
+ eh_credito = pd. Série(Falso, index=sub_df.index)
 
-                # Débitos/gastos somam positivamente; créditos/estornos abatem (subtraem)
-                valores_ajustados = sub_df["V_Num"].where(~eh_credito, -sub_df["V_Num"].abs())
-                gasto_total = float(valores_ajustados.sum())
+valores_liquidos = valores_abs.where(~eh_credito, -valores_abs)
+ gasto_total = flutuar(valores_liquidos.soma())
             else:
                 gasto_total = 0.0
-
             dados_cartoes_calculados.append({"Nome do Banco": nome_oficial, "V_Num": gasto_total})
 
             if not sub_df.empty:
