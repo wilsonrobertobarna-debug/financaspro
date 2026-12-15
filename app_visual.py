@@ -386,7 +386,8 @@ def conectar():
         return gspread.authorize(Credentials.from_service_account_info(final_creds, scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]))
     except Exception as e:
         st.error(f"Erro: {e}"); st.stop()
-@st.cache_resource(ttl=300)
+
+    @st.cache_resource(ttl=300)
 def obter_planilha_e_abas(_client):
     tente:
         planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
