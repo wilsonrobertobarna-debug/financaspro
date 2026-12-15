@@ -330,84 +330,87 @@ st.set_page_config(
 def conectar():
     creds_dict = st.secrets.get("connections", {}).get("gsheets")
     if not creds_dict:
-        st.error("⚠️ Wilson, verifique os Secrets!"); st.stop()
+        st.error("⚠️ Wilson, verifique os Secrets!")
+        st.stop()
     try:
         pk = str(creds_dict["private_key"]).replace("\\n", "\n").strip()
+        if pk.startswith('"') and pk.endswith('"'):
+            pk = pk[1:-1]
         final_creds = {
-            "type": creds_dict["type"], "project_id": creds_dict["project_id"],
-            "private_key_id": creds_dict.get("private_key_id"), "private_key": pk,
-            "client_email": creds_dict["client_email"], "token_uri": creds_dict["token_uri"],
+            "type": creds_dict["type"],
+            "project_id": creds_dict["project_id"],
+            "private_key_id": creds_dict.get("private_key_id"),
+            "private_key": pk,
+            "client_email": creds_dict["client_email"],
+            "token_uri": creds_dict["token_uri"],
         }
-        return gspread.authorize(Credentials.from_service_account_info(final_creds, scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]))
+        return gspread.authorize(
+            Credentials.from_service_account_info(
+                final_creds,
+                scopes=[
+                    "https://www.googleapis.com/auth/spreadsheets",
+                    "https://www.googleapis.com/auth/drive",
+                ],
+            )
+        )
     except Exception as e:
-        st.error(f"Erro na conexão: {e}"); st.stop()
+        st.error(f"Erro na conexão: {e}")
+        st.stop()
+
+
+@st.cache_resource(ttl=300)
+def obter_planilha_e_abas(_client):
+    try:
+        planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
+        aba_base = planilha.get_worksheet(0)
+        try:
+            aba_bancos = planilha.worksheet("Bancos")
+        except Exception:
+            aba_bancos = None
+        return planilha, aba_base, aba_bancos
+    except Exception:
+        return None, None, None
+
 
 client = conectar()
-sh = client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
+sh, ws_base, ws_bancos = obter_planilha_e_abas(client)
 
 # 3. BLOCO DE CARREGAMENTO (Sincroniza Sheets com Session State)
-if 'metas_iniciadas' not in st.session_state:
-    # Esta linha abaixo está recuada (indentada) para dentro do IF
+if "metas_iniciadas" not in st.session_state and sh is not None:
     try:
         df_metas = pd.DataFrame(sh.worksheet("Meta").get_all_records())
         for index, row in df_metas.iterrows():
-            nome = row['Nome da Meta']
-            valor_raw = row['Valor Alvo']
+            nome = row["Nome da Meta"]
+            valor_raw = row["Valor Alvo"]
             try:
-                valor = float(valor_raw) if str(valor_raw).strip() != '' else 0.0
-            except:
+                valor = float(valor_raw) if str(valor_raw).strip() != "" else 0.0
+            except Exception:
                 valor = 0.0
             st.session_state[f"m_{nome}"] = valor
-        st.session_state['metas_iniciadas'] = True
+        st.session_state["metas_iniciadas"] = True
     except Exception as e:
         st.error(f"Erro na planilha: {e}")
+
 # 4. ESTILIZAÇÃO
-st.markdown("""
+st.markdown(
+    """
     <style>
     [data-testid='stMetricLabel'], [data-testid='stMetricValue'] {
         font-size: 1.1rem !important; font-weight: bold !important;
     }
     </style>
-""", unsafe_allow_html=True)
-# 2. CONEXÃO
-@st.cache_resource
-def conectar():
-    creds_dict = st.secrets.get("connections", {}).get("gsheets")
-    if not creds_dict:
-        st.error("⚠️ Wilson, verifique os Secrets!"); st.stop()
-    try:
-        pk = str(creds_dict["private_key"]).replace("\\n", "\n").strip()
-        if pk.startswith('"') and pk.endswith('"'): pk = pk[1:-1]
-        final_creds = {
-            "type": creds_dict["type"], "project_id": creds_dict["project_id"],
-            "private_key_id": creds_dict.get("private_key_id"), "private_key": pk,
-            "client_email": creds_dict["client_email"], "token_uri": creds_dict["token_uri"],
-        }
-        return gspread.authorize(Credentials.from_service_account_info(final_creds, scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]))
-    except Exception as e:
-        st.error(f"Erro: {e}"); st.stop()
-
-    @st.cache_resource(ttl=300)
-    def obter_planilha_e_abas(_client):
-        try:
-            planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
-            aba_base = planilha.get_worksheet(0)
-            try:
-                aba_bancos = planilha.worksheet("Bancos")
-            except Exception:
-                aba_bancos = None
-            return planilha, aba_base, aba_bancos
-        except Exception:
-            return None, None, None
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # FUNÇÕES DE CARREGAMENTO DIRETO
 def carregar_dados_gs():
-    _, ws_base, _ = obter_planilha_e_abas(client)
-    if ws_base is None:
+    _, aba_base, _ = obter_planilha_e_abas(client)
+    if aba_base is None:
         return pd.DataFrame()
 
-    dados = ws_base.get_all_values()
+    dados = aba_base.get_all_values()
     if len(dados) <= 1:
         return pd.DataFrame()
 
@@ -415,26 +418,28 @@ def carregar_dados_gs():
     cabecalhos_limpos = [str(c).strip() for c in dados[0]]
 
     df = pd.DataFrame(dados[1:], columns=cabecalhos_limpos)
-    return df
+    df["Linha_Sheets"] = range(2, len(df) + 2)
 
-    df['Linha_Sheets'] = range(2, len(df) + 2)
-    
-    if 'ID' in df.columns:
-        df['ID'] = pd.to_numeric(df['ID'], errors='coerce').fillna(0).astype(int)
+    if "ID" in df.columns:
+        df["ID"] = pd.to_numeric(df["ID"], errors="coerce").fillna(0).astype(int)
     else:
-        df['ID'] = range(1, len(df) + 1)
+        df["ID"] = range(1, len(df) + 1)
 
     def p_float(v):
-        try: return float(str(v).replace('R$', '').replace('.', '').replace(',', '.').strip())
-        except: return 0.0
-        
-    df['V_Num'] = df['Valor'].apply(p_float)
-    df['DT'] = pd.to_datetime(df['Vencimento'], dayfirst=True, errors='coerce')    
-    df['Mes_Ano'] = df['DT'].dt.strftime('%m/%y')
-    
+        try:
+            return float(str(v).replace("R$", "").replace(".", "").replace(",", ".").strip())
+        except Exception:
+            return 0.0
+
+    df["V_Num"] = df["Valor"].apply(p_float)
+    df["DT"] = pd.to_datetime(df["Vencimento"], dayfirst=True, errors="coerce")
+    df["Mes_Ano"] = df["DT"].dt.strftime("%m/%y")
+
     # Garante que a coluna Banco existe e está limpa
-    if 'Banco' not in df.columns:
-        df['Banco'] = 'Dinheiro'
+    if "Banco" not in df.columns:
+        df["Banco"] = "Dinheiro"
+
+    return df
         
     # --- 🚗 BLINDAGEM DAS COLUNAS DE VEÍCULO (KM E LITROS) ---
     if 'Km' not in df.columns:
