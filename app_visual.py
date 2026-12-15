@@ -2341,25 +2341,43 @@ if "💰" in st.session_state.page:
     dados_cartoes_calculados = []
     status_cartoes_mes = {}
 
-    if coluna_banco and not df_m_cartoes.empty:
+ if coluna_banco and not df_m_cartoes.empty:
         for nome_oficial, termo_busca in mapeamento_cartoes.items():
-            mask = (df_m_cartoes["Tipo"] == "Despesa") & (df_m_cartoes[coluna_banco].astype(str).str.contains(termo_busca, case=False, na=False))
+            mask_banco = df_m_cartoes[coluna_banco].astype(str).str.contains(termo_busca, case=False, na=False)
 
             if "Descrição" in df_m_cartoes.columns:
-                mask = mask & (~df_m_cartoes["Descrição"].astype(str).str.contains("Pagamento|Fatura|Pgto|cartão de credito|Transferência|Transf", case=False, na=False))
+                mask_banco = mask_banco & (~df_m_cartoes["Descrição"].astype(str).str.contains("Pagamento|Fatura|Pgto|cartão de credito|Transferência|Transf", case=False, na=False))
 
             if "Categoria" in df_m_cartoes.columns:
-                mask = mask & (~df_m_cartoes["Categoria"].astype(str).str.contains("Transferência|Transf|Cartão", case=False, na=False))
+                mask_banco = mask_banco & (~df_m_cartoes["Categoria"].astype(str).str.contains("Transferência|Transf|Cartão", case=False, na=False))
 
             if termo_busca == "Inter":
-                mask = mask & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão", case=False, na=False)) & (~df_m_cartoes[coluna_banco].astype(str).str.contains("Pendência|Boleto|Empréstimo", case=False, na=False))
+                mask_banco = mask_banco & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão", case=False, na=False)) & (~df_m_cartoes[coluna_banco].astype(str).str.contains("Pendência|Boleto|Empréstimo", case=False, na=False))
             elif termo_busca == "Mercado Pago":
-                mask = mask & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão|Visa", case=False, na=False))
+                mask_banco = mask_banco & (df_m_cartoes[coluna_banco].astype(str).str.contains("Cartão|Visa", case=False, na=False))
 
-            gasto_total = df_m_cartoes[mask]["V_Num"].sum()
+            sub_df = df_m_cartoes[mask_banco].copy()
+
+            if not sub_df.empty:
+                tipo_col = sub_df["Tipo"].astype(str).str.strip().str.lower() if "Tipo" in sub_df.columns else pd.Series("", index=sub_df.index)
+                desc_col = sub_df["Descrição"].astype(str).str.strip().str.lower() if "Descrição" in sub_df.columns else pd.Series("", index=sub_df.index)
+                cat_col = sub_df["Categoria"].astype(str).str.strip().str.lower() if "Categoria" in sub_df.columns else pd.Series("", index=sub_df.index)
+
+                # Identifica linhas que são crédito / estorno / abatimento (mesmo que tenham entrado como "Despesa")
+                eh_credito = (
+                    tipo_col.str.contains("crédit|credit|estorn|reembols|descont|bonif", na=False)
+                    | desc_col.str.contains("crédit|credit|estorn|reembols|descont|bonif|seguro", na=False)
+                    | cat_col.str.contains("crédit|credit|estorn|reembols|descont|bonif", na=False)
+                )
+
+                # Débitos/gastos somam positivamente; créditos/estornos abatem (subtraem)
+                valores_ajustados = sub_df["V_Num"].where(~eh_credito, -sub_df["V_Num"].abs())
+                gasto_total = float(valores_ajustados.sum())
+            else:
+                gasto_total = 0.0
+
             dados_cartoes_calculados.append({"Nome do Banco": nome_oficial, "V_Num": gasto_total})
 
-            sub_df = df_m_cartoes[mask]
             if not sub_df.empty:
                 coluna_status = next((col for col in ["Status", "Situação", "Estado"] if col in sub_df.columns), None)
                 if coluna_status:
