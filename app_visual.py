@@ -394,7 +394,7 @@ def conectar():
             aba_base = planilha.get_worksheet(0)
             try:
                 aba_bancos = planilha.worksheet("Banks")
-            exceto Exceção:
+             exceto Exceção:
  aba_bancos = Nenhum
             retorno planilha, aba_base, aba_bancos
         exceto Exceção: retorno Nenhum, Nenhum, Nenhum
