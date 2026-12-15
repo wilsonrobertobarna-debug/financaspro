@@ -387,7 +387,7 @@ def conectar():
     except Exception as e:
         st.error(f"Erro: {e}"); st.stop()
 
-  @st.cache_resource(ttl=300)
+    @st.cache_resource(ttl=300)
     def obter_planilha_e_abas(_client):
         try:
             planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
