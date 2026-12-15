@@ -387,17 +387,18 @@ def conectar():
     except Exception as e:
         st.error(f"Erro: {e}"); st.stop()
 
-    @st.cache_resource(ttl=300)
+  @st.cache_resource(ttl=300)
     def obter_planilha_e_abas(_client):
         try:
-          planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
-          aba_base = planilha.get_worksheet(0)
-          try:
-                aba_bancos = planilha.worksheet("Banks")
-             exceto Exceção:
- aba_bancos = Nenhum
-            retorno planilha, aba_base, aba_bancos
-        exceto Exceção: retorno Nenhum, Nenhum, Nenhum
+            planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
+            aba_base = planilha.get_worksheet(0)
+            try:
+                aba_bancos = planilha.worksheet("Bancos")
+            except Exception:
+                aba_bancos = None
+            return planilha, aba_base, aba_bancos
+        except Exception:
+            return None, None, None
 
 
 # FUNÇÕES DE CARREGAMENTO DIRETO
