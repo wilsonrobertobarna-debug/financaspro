@@ -402,15 +402,20 @@ def conectar():
 
 
 # FUNÇÕES DE CARREGAMENTO DIRETO
-def carregar_dados_gs(): _, ws_base, _ = obter_planilha_e_abas(cliente) se ws_base é Nenhum:
-        retorno PD. DataFrame()
+def carregar_dados_gs():
+    _, ws_base, _ = obter_planilha_e_abas(client)
+    if ws_base is None:
+        return pd.DataFrame()
 
-dados = ws_base.get_all_values() se linho(dados) <= 1:
-        retorno PD. DataFrame() # 🛡️ Limpa os espaços invisíveis de todos os cabeçalhos da planilha (ex: "Km " vira "Km")
-    cabecalhos_limpos = [Tamanho(c).strip() para c em dados[0]]
+    dados = ws_base.get_all_values()
+    if len(dados) <= 1:
+        return pd.DataFrame()
 
-df = pd. DataFrame(dados[1:], columns=cabecalhos_limpos)
-    retorno df
+    # 🛡️ Limpa os espaços invisíveis de todos os cabeçalhos da planilha (ex: "Km " vira "Km")
+    cabecalhos_limpos = [str(c).strip() for c in dados[0]]
+
+    df = pd.DataFrame(dados[1:], columns=cabecalhos_limpos)
+    return df
 
     df['Linha_Sheets'] = range(2, len(df) + 2)
     
