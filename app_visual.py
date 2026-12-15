@@ -387,7 +387,7 @@ def conectar():
     except Exception as e:
         st.error(f"Erro: {e}"); st.stop()
 
-client = connect() @st.cache_resource(ttl=300)
+@st.cache_resource(ttl=300)
 def obter_planilha_e_abas(_client):
     tente:
         planilha = _client.open_by_key("147vDx908UMco7LByhOZjCGWCOoX8pEyAq-xG2BHaaU4")
@@ -397,7 +397,7 @@ def obter_planilha_e_abas(_client):
         exceto Exceção:
  aba_bancos = Nenhum
         retorno planilha, aba_base, aba_bancos
-    exceto Exceção: retorno Nenhum, Nenhum, Nenhum sh, ws_base, ws_bancos = obter_planilha_e_abas(cliente)
+    exceto Exceção: retorno Nenhum, Nenhum, Nenhum
 
 # FUNÇÕES DE CARREGAMENTO DIRETO
 def carregar_dados_gs():
