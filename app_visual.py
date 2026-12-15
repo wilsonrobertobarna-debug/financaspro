@@ -2856,336 +2856,357 @@ if "💰" in st.session_state.page:
         
 
 elif "Pendências" in aba:
-    st.title("📋 Lançamentos Pendentes")        
-    
+    st.title("📋 Lançamentos Pendentes")
+
     # --- CORREÇÃO DE FUSO HORÁRIO (BRASÍLIA - UTC-3) ---
     from datetime import datetime, timezone, timedelta
-    
+
     fuso_br = timezone(timedelta(hours=-3))
     agora_br = datetime.now(fuso_br)
     hoje_br = agora_br.date()
-    
+
+    def _calcular_liquido_linhas(df_linhas):
+        if df_linhas is None or df_linhas.empty:
+            return 0.0
+        valores_abs = pd.to_numeric(df_linhas["V_Num"], errors="coerce").fillna(0.0).abs()
+        colunas_texto = [c for c in ["Tipo", "Movimento", "Operação", "Categoria", "Descrição"] if c in df_linhas.columns]
+        if colunas_texto:
+            texto_comb = df_linhas[colunas_texto].astype(str).agg(" ".join, axis=1).str.lower()
+            eh_credito = texto_comb.str.contains(
+                r"crédit|credit|estorn|reembols|descont|bonif|abat|devol",
+                regex=True,
+                na=False,
+            )
+        else:
+            eh_credito = pd.Series(False, index=df_linhas.index)
+        valores_liquidos = valores_abs.where(~eh_credito, -valores_abs)
+        return float(valores_liquidos.sum())
+
     # --- FILTROS UNIFICADOS ---
     c1, c2, c3, c4 = st.columns(4)
     filtro_banco = c1.multiselect("Banco/Cartão:", sorted(bancos_disponiveis), key="banco_pend")
-    
+
     # Cria uma lista limpa e ordenada com os beneficiários que existem nos dados pendentes
-    lista_beneficiarios = sorted(df_base[df_base['Status'].astype(str).str.strip().str.lower() == 'pendente']['Beneficiário'].dropna().unique().tolist())
+    lista_beneficiarios = sorted(
+        df_base[df_base["Status"].astype(str).str.strip().str.lower() == "pendente"]["Beneficiário"]
+        .dropna()
+        .unique()
+        .tolist()
+    )
     filtro_beneficiario = c2.multiselect("Beneficiário:", lista_beneficiarios, key="benef_pend_multi")
-    
+
     busca_desc = c3.text_input("Descrição:", key="desc_pend")
-    
+
     # Usa a data local de Brasília (início do mês até hoje)
     periodo = c4.date_input("Período:", (hoje_br.replace(day=1), hoje_br), format="DD/MM/YYYY", key="data_pend")
 
     # --- PROCESSAMENTO ---
-    df_v = df_base[df_base['Status'].astype(str).str.strip().str.lower() == 'pendente'].copy()
-    df_v['Data_Formatada'] = pd.to_datetime(df_v['Vencimento'], dayfirst=True, errors='coerce')
-    df_v = df_v.dropna(subset=['Data_Formatada'])
+    df_v = df_base[df_base["Status"].astype(str).str.strip().str.lower() == "pendente"].copy()
+    df_v["Data_Formatada"] = pd.to_datetime(df_v["Vencimento"], dayfirst=True, errors="coerce")
+    df_v = df_v.dropna(subset=["Data_Formatada"])
 
     if filtro_banco:
-        df_v = df_v[df_v['Banco'].isin(filtro_banco)]
-    if filtro_beneficiario: # <-- Filtra pelos selecionados na caixinha
-        df_v = df_v[df_v['Beneficiário'].isin(filtro_beneficiario)]
+        df_v = df_v[df_v["Banco"].isin(filtro_banco)]
+    if filtro_beneficiario:
+        df_v = df_v[df_v["Beneficiário"].isin(filtro_beneficiario)]
     if busca_desc:
-        df_v = df_v[df_v['Descrição'].str.contains(busca_desc, case=False, na=False)]
-        
+        df_v = df_v[df_v["Descrição"].str.contains(busca_desc, case=False, na=False)]
+
     if isinstance(periodo, tuple) and len(periodo) == 2:
-        df_v = df_v[(df_v['Data_Formatada'].dt.date >= periodo[0]) & (df_v['Data_Formatada'].dt.date <= periodo[1])]
+        df_v = df_v[(df_v["Data_Formatada"].dt.date >= periodo[0]) & (df_v["Data_Formatada"].dt.date <= periodo[1])]
 
     # --- EXIBIÇÃO ---
-        st.write(f"### Lançamentos Encontrados: {len(df_v)}")
-        
-        if df_v is not None and not df_v.empty:
-            df_work = df_v.copy()
+    st.write(f"### Lançamentos Encontrados: {len(df_v)}")
 
-            # Busca segura da coluna Beneficiário
-            col_ben_v = next(
-                (c for c in ['Beneficiário', 'Beneficiario', 'Favorecido', 'BENEFICIÁRIO', 'BENEFICIARIO', 'FAVORECIDO'] if c in df_work.columns),
-                None
-            )
-            if col_ben_v:
-                df_work['Beneficiário'] = df_work[col_ben_v].fillna('').astype(str).str.strip()
-            else:
-                df_work['Beneficiário'] = ''
+    if df_v is not None and not df_v.empty:
+        df_work = df_v.copy()
 
-            # Formata Valor usando m_fmt
-            if 'V_Num' in df_work.columns and 'm_fmt' in globals():
-                df_work['Valor'] = df_work['V_Num'].apply(m_fmt)
-            elif 'V_Num' in df_work.columns and 'm_fmt' in locals():
-                df_work['Valor'] = df_work['V_Num'].apply(m_fmt)
-            elif 'Valor' in df_work.columns:
-                df_work['Valor'] = df_work['Valor'].fillna('').astype(str)
-
-            # Ordem oficial das colunas (usa apenas as disponíveis em df_work)
-            ordem_v = [
-                'ID', 'Vencimento', 'Beneficiário', 'Descrição',
-                'Valor', 'Categoria', 'Banco', 'Status', 'Tipo'
-            ]
-            cols_v = [c for c in ordem_v if c in df_work.columns]
-            df_display = df_work[cols_v].copy()
-
-            st.dataframe(
-                df_display.iloc[::-1],
-                use_container_width=True,
-                hide_index=True,
-                column_config={
-                    "ID": st.column_config.NumberColumn("ID", width=55),
-                    "Vencimento": st.column_config.TextColumn("Vencimento", width=85),
-                    "Beneficiário": st.column_config.TextColumn("Beneficiário", width="medium"),
-                    "Descrição": st.column_config.TextColumn("Descrição", width=180),
-                    "Valor": st.column_config.TextColumn("Valor", width="small"),
-                    "Categoria": st.column_config.TextColumn("Categoria", width="medium"),
-                    "Banco": st.column_config.TextColumn("Banco", width="small"),
-                    "Status": st.column_config.TextColumn("Status", width="small"),
-                    "Tipo": st.column_config.TextColumn("Tipo", width="small"),
-                }
-            )
+        # Busca segura da coluna Beneficiário
+        col_ben_v = next(
+            (c for c in ["Beneficiário", "Beneficiario", "Favorecido", "BENEFICIÁRIO", "BENEFICIARIO", "FAVORECIDO"] if c in df_work.columns),
+            None,
+        )
+        if col_ben_v:
+            df_work["Beneficiário"] = df_work[col_ben_v].fillna("").astype(str).str.strip()
         else:
-            st.info("Nenhum lançamento encontrado para os critérios selecionados.")
+            df_work["Beneficiário"] = ""
 
-      # ==========================================
-      # --- CONFERÊNCIA RÁPIDA DE SALDOS ---
-      # ==========================================
-        st.markdown("---")
-        st.markdown("### 📊 Saldos dos Bancos na Tela de Pendências")
-        
-        df_bancos_resumo = carregar_bancos_manual_gs()
-        if not df_bancos_resumo.empty and not df_v.empty:
-            if isinstance(periodo, tuple) and len(periodo) == 2:
-                data_inicio = pd.Timestamp(periodo[0])
-                data_limite = pd.Timestamp(periodo[1])
-            else:
-                data_inicio = pd.Timestamp(hoje_br)
-                data_limite = pd.Timestamp(hoje_br)
+        # Formata Valor usando m_fmt
+        if "V_Num" in df_work.columns and "m_fmt" in globals():
+            df_work["Valor"] = df_work["V_Num"].apply(m_fmt)
+        elif "V_Num" in df_work.columns and "m_fmt" in locals():
+            df_work["Valor"] = df_work["V_Num"].apply(m_fmt)
+        elif "Valor" in df_work.columns:
+            df_work["Valor"] = df_work["Valor"].fillna("").astype(str)
 
-            df_v_aux = df_v.copy()
-            df_v_aux['Venc_DT'] = pd.to_datetime(df_v_aux['Vencimento'], dayfirst=True, errors='coerce')
-            
-            mask_periodo_pendente = (df_v_aux['Venc_DT'] >= data_inicio) & \
-                                     (df_v_aux['Venc_DT'] <= data_limite) & \
-                                     (df_v_aux['Status'].str.upper() == 'PENDENTE')
-            
-            df_pendentes_periodo = df_v_aux[mask_periodo_pendente]
-            
-            todos_os_bancos_cadastrados = df_bancos_resumo.iloc[:, 0].dropna().unique()
+        # Ordem oficial das colunas (usa apenas as disponíveis em df_work)
+        ordem_v = [
+            "ID", "Vencimento", "Beneficiário", "Descrição",
+            "Valor", "Categoria", "Banco", "Status", "Tipo"
+        ]
+        cols_v = [c for c in ordem_v if c in df_work.columns]
+        df_display = df_work[cols_v].copy()
 
-            if filtro_banco and len(filtro_banco) > 0 and set(filtro_banco) != set(todos_os_bancos_cadastrados):
-                bancos_alvo = [filtro_banco] if isinstance(filtro_banco, str) else filtro_banco
-            else:
-                bancos_alvo = df_pendentes_periodo['Banco'].dropna().unique()
-            
-            df_bancos_filtrado = df_bancos_resumo[df_bancos_resumo.iloc[:, 0].isin(bancos_alvo)]
-            
-            if not df_bancos_filtrado.empty:
-                bancos_lista = list(df_bancos_filtrado.iterrows())
+        st.dataframe(
+            df_display.iloc[::-1],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "ID": st.column_config.NumberColumn("ID", width=55),
+                "Vencimento": st.column_config.TextColumn("Vencimento", width=85),
+                "Beneficiário": st.column_config.TextColumn("Beneficiário", width="medium"),
+                "Descrição": st.column_config.TextColumn("Descrição", width=180),
+                "Valor": st.column_config.TextColumn("Valor", width="small"),
+                "Categoria": st.column_config.TextColumn("Categoria", width="medium"),
+                "Banco": st.column_config.TextColumn("Banco", width="small"),
+                "Status": st.column_config.TextColumn("Status", width="small"),
+                "Tipo": st.column_config.TextColumn("Tipo", width="small"),
+            },
+        )
+    else:
+        st.info("Nenhum lançamento encontrado para os critérios selecionados.")
 
-                for i in range(0, len(bancos_lista), 4):
-                    bloco = bancos_lista[i:i+4]
-                    cols_resumo = st.columns(len(bloco))
-                    
-                    for j, (idx_b, row_b) in enumerate(bloco):
-                        b_nome = row_b.iloc[0] if len(row_b) > 0 else 'Banco'
-                        b_val_str = str(row_b.iloc[1]).replace('R$', '').replace('US$', '').replace('€', '').replace('.', '').replace(',', '.').strip() if len(row_b) > 1 else '0'
-                        b_saldo_ini = float(b_val_str) if b_val_str and b_val_str != 'nan' else 0.0
-                        b_tipo = str(row_b.iloc[2]).strip().upper() if len(row_b) > 2 else ''
-                        b_up = str(b_nome).upper()
-                        
-                        if "CARTA" in b_tipo or "CART" in b_up:
-                            mask_cart = (df_pendentes_periodo['Banco'] == b_nome)
-                            usado_cart = df_pendentes_periodo.loc[mask_cart, 'V_Num'].sum()
-                            lbl_txt = f"💳 {b_nome} (Usado)"
-                            val_txt = f"-R$ {usado_cart:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-                        else:
-                            filtro_cc = (df_base['Banco'] == b_nome)
-                            df_cc_atual = df_base[filtro_cc].copy()
-                            df_cc_atual['Vencimento_DT'] = pd.to_datetime(df_cc_atual['Vencimento'], dayfirst=True, errors='coerce')
-                            df_cc_filtrado = df_cc_atual[df_cc_atual['Vencimento_DT'] <= data_limite]
-                            
-                            ent = df_cc_filtrado[df_cc_filtrado['Tipo'].str.upper().isin(['RECEITA', 'TRANSFERÊNCIA'])]['V_Num'].sum()
-                            sai = df_cc_filtrado[df_cc_filtrado['Tipo'].str.upper() == 'DESPESA']['V_Num'].sum()
-                            
-                            saldo_final = b_saldo_ini + ent - sai
-                            lbl_txt = f"🏦 {b_nome}"
-                            val_txt = f"R$ {saldo_final:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-                        
-                        with cols_resumo[j]:
-                            st.metric(label=lbl_txt, value=val_txt)
-            else:
-                st.info("Nenhum banco com pendências no período selecionado.")
+    # ==========================================
+    # --- CONFERÊNCIA RÁPIDA DE SALDOS ---
+    # ==========================================
+    st.markdown("---")
+    st.markdown("### 📊 Saldos dos Bancos na Tela de Pendências")
+
+    df_bancos_resumo = carregar_bancos_manual_gs()
+    if not df_bancos_resumo.empty and not df_v.empty:
+        if isinstance(periodo, tuple) and len(periodo) == 2:
+            data_inicio = pd.Timestamp(periodo[0])
+            data_limite = pd.Timestamp(periodo[1])
+        else:
+            data_inicio = pd.Timestamp(hoje_br)
+            data_limite = pd.Timestamp(hoje_br)
+
+        df_v_aux = df_v.copy()
+        df_v_aux["Venc_DT"] = pd.to_datetime(df_v_aux["Vencimento"], dayfirst=True, errors="coerce")
+
+        mask_periodo_pendente = (
+            (df_v_aux["Venc_DT"] >= data_inicio)
+            & (df_v_aux["Venc_DT"] <= data_limite)
+            & (df_v_aux["Status"].astype(str).str.upper() == "PENDENTE")
+        )
+
+        df_pendentes_periodo = df_v_aux[mask_periodo_pendente]
+        todos_os_bancos_cadastrados = df_bancos_resumo.iloc[:, 0].dropna().unique()
+
+        if filtro_banco and len(filtro_banco) > 0 and set(filtro_banco) != set(todos_os_bancos_cadastrados):
+            bancos_alvo = [filtro_banco] if isinstance(filtro_banco, str) else filtro_banco
+        else:
+            bancos_alvo = df_pendentes_periodo["Banco"].dropna().unique()
+
+        df_bancos_filtrado = df_bancos_resumo[df_bancos_resumo.iloc[:, 0].isin(bancos_alvo)]
+
+        if not df_bancos_filtrado.empty:
+            bancos_lista = list(df_bancos_filtrado.iterrows())
+
+            for i in range(0, len(bancos_lista), 4):
+                bloco = bancos_lista[i : i + 4]
+                cols_resumo = st.columns(len(bloco))
+
+                for j, (idx_b, row_b) in enumerate(bloco):
+                    b_nome = row_b.iloc[0] if len(row_b) > 0 else "Banco"
+                    b_val_str = (
+                        str(row_b.iloc[1])
+                        .replace("R$", "")
+                        .replace("US$", "")
+                        .replace("€", "")
+                        .replace(".", "")
+                        .replace(",", ".")
+                        .strip()
+                        if len(row_b) > 1
+                        else "0"
+                    )
+                    b_saldo_ini = float(b_val_str) if b_val_str and b_val_str != "nan" else 0.0
+                    b_tipo = str(row_b.iloc[2]).strip().upper() if len(row_b) > 2 else ""
+                    b_up = str(b_nome).upper()
+
+                    if "CARTA" in b_tipo or "CART" in b_up:
+                        mask_cart = df_pendentes_periodo["Banco"] == b_nome
+                        usado_cart = _calcular_liquido_linhas(df_pendentes_periodo.loc[mask_cart])
+                        lbl_txt = f"💳 {b_nome} (Usado)"
+                        val_txt = f"-R$ {usado_cart:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                    else:
+                        filtro_cc = df_base["Banco"] == b_nome
+                        df_cc_atual = df_base[filtro_cc].copy()
+                        df_cc_atual["Vencimento_DT"] = pd.to_datetime(df_cc_atual["Vencimento"], dayfirst=True, errors="coerce")
+                        df_cc_filtrado = df_cc_atual[df_cc_atual["Vencimento_DT"] <= data_limite]
+
+                        ent = df_cc_filtrado[df_cc_filtrado["Tipo"].str.upper().isin(["RECEITA", "TRANSFERÊNCIA"])]["V_Num"].sum()
+                        sai = df_cc_filtrado[df_cc_filtrado["Tipo"].str.upper() == "DESPESA"]["V_Num"].sum()
+
+                        saldo_final = b_saldo_ini + ent - sai
+                        lbl_txt = f"🏦 {b_nome}"
+                        val_txt = f"R$ {saldo_final:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+                    with cols_resumo[j]:
+                        st.metric(label=lbl_txt, value=val_txt)
         else:
             st.info("Nenhum banco com pendências no período selecionado.")
-                        
-        st.markdown("---")
-        # --- SELEÇÃO DE BANCO E BOTÃO DE BAIXA ---
-        if not df_v.empty:
-            c_data, c_banco_pag = st.columns(2)
-            
-            with c_data:
-                nova_data = st.date_input(
-                    "Data de pagamento para baixa:", 
-                    hoje_br, 
-                    format="DD/MM/YYYY", 
-                    key="data_baixa_pend"
-                )
-            
-            with c_banco_pag:
-                # Pega todos os bancos cadastrados para o usuário escolher de onde sai o dinheiro
-                bancos_pagamento_disponiveis = sorted(bancos_disponiveis) if 'bancos_disponiveis' in locals() and bancos_disponiveis else []
-                banco_origem_pagamento = st.selectbox(
-                    "🏦 Banco para quitar/pagar (Opcional):",
-                    [""] + bancos_pagamento_disponiveis,
-                    key="banco_origem_pagamento_pend"
-                )
-        st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
-        if st.button("✅ BAIXAR SELECIONADOS", key="btn_baixa_final"):
-                
-                # --- IDENTIFICAÇÃO DE CARTÃO DE CRÉDITO NAS PENDÊNCIAS SELECIONADAS ---
-                tem_cartao_nas_pendencias = False
-                if not df_v.empty and 'Banco' in df_v.columns:
-                    for b_item in df_v['Banco'].astype(str).str.upper():
-                        if "CARTA" in b_item or "CART" in b_item or "CRÉD" in b_item:
-                            tem_cartao_nas_pendencias = True
-                            break
-                
-                # --- TRAVA CIRÚRGICA DE SEGURANÇA ---
-                if tem_cartao_nas_pendencias and not banco_origem_pagamento:
-                    st.error("🚨 **Atenção, Wilson!** Você está baixando faturas de **Cartão de Crédito**, mas esqueceu de selecionar o **Banco** de onde vai sair o dinheiro para pagar! Selecione o banco pagador acima para continuar. 💳❌")
-                else:
-                    try:
-                        headers = ws_base.row_values(1)
-                        # Busca segura pelo índice da coluna de Status e Vencimento
-                        idx_status = headers.index('Status') + 1 if 'Status' in headers else headers.index('STATUS') + 1
-                        
-                        # Procura de forma exata a coluna de Vencimento
-                        if 'Vencimento' in headers:
-                            idx_venc = headers.index('Vencimento') + 1
-                        elif 'VENCIMENTO' in headers:
-                            idx_venc = headers.index('VENCIMENTO') + 1
-                        else:
-                            idx_venc = [i + 1 for i, h in enumerate(headers) if 'VENC' in h.upper()][0]
-                        
-                        sucessos = 0
-                        for idx_df, row in df_v.iterrows():
-                            linha_sheets = int(idx_df) + 2
-                            ws_base.update_cell(linha_sheets, idx_status, "Pago")
-                            ws_base.update_cell(linha_sheets, idx_venc, f"'{nova_data.strftime('%d/%m/%Y')}")
-                            sucessos += 1
-                        
-                        # --- MÁGICA DA TRANSFERÊNCIA AUTOMÁTICA SE ESCOLHEU UM BANCO ---
-                        if banco_origem_pagamento and not df_v.empty:
-                            soma_por_cartao = df_v.groupby('Banco')['V_Num'].sum().reset_index()
-                            
-                            try:
-                                raw_data_id = ws_base.get_all_values()
-                                header_id = [str(c).strip() for c in raw_data_id[0]]
-                                idx_id_col = header_id.index('ID') if 'ID' in header_id else -1
-                                
-                                max_id = 1
-                                if idx_id_col != -1 and len(raw_data_id) > 1:
-                                    ids_existentes = []
-                                    for r in raw_data_id[1:]:
-                                        if len(r) > idx_id_col and r[idx_id_col].strip():
-                                            try:
-                                                ids_existentes.append(int(float(r[idx_id_col])))
-                                            except:
-                                                pass
-                                    if ids_existentes:
-                                        max_id = max(ids_existentes) + 1
-                            except:
-                                max_id = 9999
-                        
-                            data_str_fmt = nova_data.strftime("%d/%m/%Y")
-                            
-                            for idx_c, row_c in soma_por_cartao.iterrows():
-                                cartao_destino = row_c['Banco']
-                                valor_total_fatura = row_c['V_Num']
-                                
-                                if valor_total_fatura <= 0:
-                                    continue
-                                    
-                                val_str_fmt = f"{valor_total_fatura:.2f}".replace('.', ',')
-                                
-                                # 1. Lançamento de SAÍDA (Débito) no Banco escolhido
-                                ws_base.append_row([
-                                    data_str_fmt,            # Data
-                                    val_str_fmt,             # Valor
-                                    f"Pgto Fatura {cartao_destino}", # Descrição
-                                    "Transferência",         # Categoria
-                                    "Despesa",               # Tipo
-                                    banco_origem_pagamento,  # Banco de saída
-                                    "Pago",                  # Status
-                                    data_str_fmt,            # Data Compra
-                                    max_id,                  # ID
-                                    "Titular",               # Beneficiário
-                                    "", "",                  # Km / Litros
-                                ])
-                                
-                                max_id += 1
-                                
-                                # 2. Lançamento de ENTRADA (Crédito) no Cartão
-                                ws_base.append_row([
-                                    data_str_fmt,            # Data
-                                    val_str_fmt,             # Valor
-                                    f"Recebimento Pgto Fatura", # Descrição
-                                    "Transferência",         # Categoria
-                                    "Recebimento",           # Tipo
-                                    cartao_destino,          # Banco/Cartão de entrada
-                                    "Pago",                  # Status
-                                    data_str_fmt,            # Data Compra
-                                    max_id,                  # ID
-                                    "Titular",               # Beneficiário
-                                    "", "",                  # Km / Litros
-                                ])
-                                max_id += 1
-                        
-                        st.toast(f"✅ {sucessos} itens baixados e transferência gerada com sucesso!", icon="💰")
-                        if 'atualizar_sessao' in globals():
-                            atualizar_sessao()
-                        st.rerun()
-                        
-                    except Exception as e:
-                        st.error(f"⚠️ Ocorreu um erro ao processar a baixa na planilha: {e}")
+    else:
+        st.info("Nenhum banco com pendências no período selecionado.")
+
+    st.markdown("---")
+    # --- SELEÇÃO DE BANCO E BOTÃO DE BAIXA ---
+    if not df_v.empty:
+        c_data, c_banco_pag = st.columns(2)
+
+        with c_data:
+            nova_data = st.date_input(
+                "Data de pagamento para baixa:",
+                hoje_br,
+                format="DD/MM/YYYY",
+                key="data_baixa_pend",
+            )
+
+        with c_banco_pag:
+            bancos_pagamento_disponiveis = sorted(bancos_disponiveis) if "bancos_disponiveis" in locals() and bancos_disponiveis else []
+            banco_origem_pagamento = st.selectbox(
+                "🏦 Banco para quitar/pagar (Opcional):",
+                [""] + bancos_pagamento_disponiveis,
+                key="banco_origem_pagamento_pend",
+            )
+
+    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+    if st.button("✅ BAIXAR SELECIONADOS", key="btn_baixa_final"):
+        tem_cartao_nas_pendencias = False
+        if not df_v.empty and "Banco" in df_v.columns:
+            for b_item in df_v["Banco"].astype(str).str.upper():
+                if "CARTA" in b_item or "CART" in b_item or "CRÉD" in b_item:
+                    tem_cartao_nas_pendencias = True
+                    break
+
+        if tem_cartao_nas_pendencias and not banco_origem_pagamento:
+            st.error("🚨 **Atenção, Wilson!** Você está baixando faturas de **Cartão de Crédito**, mas esqueceu de selecionar o **Banco** de onde vai sair o dinheiro para pagar! Selecione o banco pagador acima para continuar. 💳❌")
         else:
-            st.info("Nenhum lançamento encontrado neste período.")
-    
-  # 1. Filtros
+            try:
+                headers = ws_base.row_values(1)
+                idx_status = headers.index("Status") + 1 if "Status" in headers else headers.index("STATUS") + 1
+
+                if "Vencimento" in headers:
+                    idx_venc = headers.index("Vencimento") + 1
+                elif "VENCIMENTO" in headers:
+                    idx_venc = headers.index("VENCIMENTO") + 1
+                else:
+                    idx_venc = [i + 1 for i, h in enumerate(headers) if "VENC" in h.upper()][0]
+
+                sucessos = 0
+                for idx_df, row in df_v.iterrows():
+                    linha_sheets = int(idx_df) + 2
+                    ws_base.update_cell(linha_sheets, idx_status, "Pago")
+                    ws_base.update_cell(linha_sheets, idx_venc, f"'{nova_data.strftime('%d/%m/%Y')}")
+                    sucessos += 1
+
+                # --- TRANSFERÊNCIA AUTOMÁTICA PELO VALOR LÍQUIDO (DÉBITOS - CRÉDITOS) ---
+                if banco_origem_pagamento and not df_v.empty:
+                    linhas_liquidas = []
+                    for banco_nome, grp_banco in df_v.groupby("Banco"):
+                        liquida_b = _calcular_liquido_linhas(grp_banco)
+                        linhas_liquidas.append({"Banco": banco_nome, "V_Liquido": liquida_b})
+                    soma_por_cartao = pd.DataFrame(linhas_liquidas)
+
+                    try:
+                        raw_data_id = ws_base.get_all_values()
+                        header_id = [str(c).strip() for c in raw_data_id[0]]
+                        idx_id_col = header_id.index("ID") if "ID" in header_id else -1
+
+                        max_id = 1
+                        if idx_id_col != -1 and len(raw_data_id) > 1:
+                            ids_existentes = []
+                            for r in raw_data_id[1:]:
+                                if len(r) > idx_id_col and r[idx_id_col].strip():
+                                    try:
+                                        ids_existentes.append(int(float(r[idx_id_col])))
+                                    except:
+                                        pass
+                            if ids_existentes:
+                                max_id = max(ids_existentes) + 1
+                    except:
+                        max_id = 9999
+
+                    data_str_fmt = nova_data.strftime("%d/%m/%Y")
+
+                    for idx_c, row_c in soma_por_cartao.iterrows():
+                        cartao_destino = row_c["Banco"]
+                        valor_total_fatura = row_c["V_Liquido"]
+
+                        if valor_total_fatura <= 0:
+                            continue
+
+                        val_str_fmt = f"{valor_total_fatura:.2f}".replace(".", ",")
+
+                        # 1. Lançamento de SAÍDA (Débito) no Banco escolhido
+                        ws_base.append_row([
+                            data_str_fmt,
+                            val_str_fmt,
+                            f"Pgto Fatura {cartao_destino}",
+                            "Transferência",
+                            "Despesa",
+                            banco_origem_pagamento,
+                            "Pago",
+                            data_str_fmt,
+                            max_id,
+                            "Titular",
+                            "", "",
+                        ])
+                        max_id += 1
+
+                        # 2. Lançamento de ENTRADA (Crédito) no Cartão
+                        ws_base.append_row([
+                            data_str_fmt,
+                            val_str_fmt,
+                            "Recebimento Pgto Fatura",
+                            "Transferência",
+                            "Recebimento",
+                            cartao_destino,
+                            "Pago",
+                            data_str_fmt,
+                            max_id,
+                            "Titular",
+                            "", "",
+                        ])
+                        max_id += 1
+
+                st.toast(f"✅ {sucessos} itens baixados e transferência gerada com sucesso!", icon="💰")
+                if "atualizar_sessao" in globals():
+                    atualizar_sessao()
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"⚠️ Ocorreu um erro ao processar a baixa na planilha: {e}")
+    else:
+        st.info("Nenhum lançamento encontrado neste período.")
+
+    # --- BLOCO INFERIOR DE PENDÊNCIAS ---
     c1, c2, c3 = st.columns(3)
     s_bnc = c1.multiselect("Filtrar Banco/Cartão:", sorted(bancos_disponiveis), key="banco_aviso")
     b_desc = c2.text_input("Buscar Descrição:", key="busca_desc_aviso")
-    # Calendário forçado no padrão BR
     periodo = c3.date_input("Período:", (datetime.now().replace(day=1), datetime.now()), format="DD/MM/YYYY", key="data_aviso")
 
-    # 2. Processamento (Filtro inicial de Pendentes)
-    df_v = df_base[df_base['Status'] == 'Pendente'].copy()
-    
-    # Conversão única e segura usando apenas 'Vencimento'
-    df_v['Data_Formatada'] = pd.to_datetime(df_v['Vencimento'], dayfirst=True, errors='coerce')
-    df_v = df_v.dropna(subset=['Data_Formatada'])
-    
-    # 3. Aplicar Filtro de Banco e Descrição
+    df_v = df_base[df_base["Status"] == "Pendente"].copy()
+    df_v["Data_Formatada"] = pd.to_datetime(df_v["Vencimento"], dayfirst=True, errors="coerce")
+    df_v = df_v.dropna(subset=["Data_Formatada"])
+
     if s_bnc:
-        df_v = df_v[df_v['Banco'].isin(s_bnc)]
+        df_v = df_v[df_v["Banco"].isin(s_bnc)]
     if b_desc:
-        df_v = df_v[df_v['Descrição'].str.contains(b_desc, case=False, na=False)]
-    
-    # 4. Filtro de Data único e direto
+        df_v = df_v[df_v["Descrição"].str.contains(b_desc, case=False, na=False)]
+
     if isinstance(periodo, tuple) and len(periodo) == 2:
         df_v = df_v[
-            (df_v['Data_Formatada'].dt.date >= periodo[0]) & 
-            (df_v['Data_Formatada'].dt.date <= periodo[1])
+            (df_v["Data_Formatada"].dt.date >= periodo[0])
+            & (df_v["Data_Formatada"].dt.date <= periodo[1])
         ]
-        
-    # 5. Exibição
+
     st.write(f"Total de itens encontrados: {len(df_v)}")
-    
-    # Garante que as colunas existem antes de exibir
-    colunas_exibicao = ['ID', 'Vencimento', 'Tipo', 'Valor', 'Descrição', 'Categoria', 'Banco', 'Status']
+
+    colunas_exibicao = ["ID", "Vencimento", "Tipo", "Valor", "Descrição", "Categoria", "Banco", "Status"]
     df_v_display = df_v[colunas_exibicao].copy()
-    
-    # Formatação do Valor
-    df_v_display['Valor'] = df_v['V_Num'].apply(m_fmt)
-    
+    df_v_display["Valor"] = df_v["V_Num"].apply(m_fmt)
+
     st.dataframe(df_v_display.iloc[::-1], use_container_width=True, hide_index=True)
 
    
