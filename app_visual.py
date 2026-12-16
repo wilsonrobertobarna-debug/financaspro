@@ -917,41 +917,41 @@ if "💰" in st.session_state.page:
                             #pass
         
         # ==========================================
-        # 🔔 ENVIAR NOTIFICAÇÃO CONSOLIDADA NO CELULAR
+        # 🔔 ENVIAR NOTIFICAÇÃO CONSOLIDADA NO CELULAR (OCULTADO)
         # ==========================================
-        if "alerta_enviado_hoje" not in st.session_state:
-            st.session_state["alerta_enviado_hoje"] = False
-
-        if not st.session_state["alerta_enviado_hoje"] and (
-            cartoes_perto_vencer or contas_perto_vencer
-        ):
-            blocos_mensagem = []
-
-            if cartoes_perto_vencer:
-                lista_cartoes = "\n".join(cartoes_perto_vencer)
-                blocos_mensagem.append(f"💳 CARTÕES DE CRÉDITO:\n{lista_cartoes}")
-
-            if contas_perto_vencer:
-                lista_contas = "\n".join(contas_perto_vencer)
-                blocos_mensagem.append(f"📋 CONTAS E BOLETOS:\n{lista_contas}")
-
-            corpo_mensagem = "\n\n".join(blocos_mensagem)
-            mensagem_alerta = (
-                f"Olá Wilson! Lançamentos próximos do vencimento:\n\n"
-                f"{corpo_mensagem}\n\n"
-                f"-----------------------------\n"
-                f"💰 Total Geral: R$ {total_geral_prestes_vencer:,.2f}"
-            )
-
-            # Dispara a notificação
-            enviar_alerta_financas(
-                titulo="FinancasPro - Avisos de Vencimento",
-                mensagem=mensagem_alerta,
-                prioridade="high",
-                tags="credit_card,warning,moneybag",
-            )
-
-            st.session_state["alerta_enviado_hoje"] = True
+        # if "alerta_enviado_hoje" not in st.session_state:
+        #     st.session_state["alerta_enviado_hoje"] = False
+        #
+        # if not st.session_state["alerta_enviado_hoje"] and (
+        #     cartoes_perto_vencer or contas_perto_vencer
+        # ):
+        #     blocos_mensagem = []
+        #
+        #     if cartoes_perto_vencer:
+        #         lista_cartoes = "\n".join(cartoes_perto_vencer)
+        #         blocos_mensagem.append(f"💳 CARTÕES DE CRÉDITO:\n{lista_cartoes}")
+        #
+        #     if contas_perto_vencer:
+        #         lista_contas = "\n".join(contas_perto_vencer)
+        #         blocos_mensagem.append(f"📋 CONTAS E BOLETOS:\n{lista_contas}")
+        #
+        #     corpo_mensagem = "\n\n".join(blocos_mensagem)
+        #     mensagem_alerta = (
+        #         f"Olá Wilson! Lançamentos próximos do vencimento:\n\n"
+        #         f"{corpo_mensagem}\n\n"
+        #         f"-----------------------------\n"
+        #         f"💰 Total Geral: R$ {total_geral_prestes_vencer:,.2f}"
+        #     )
+        #
+        #     # Dispara a notificação
+        #     enviar_alerta_financas(
+        #         titulo="FinancasPro - Avisos de Vencimento",
+        #         mensagem=mensagem_alerta,
+        #         prioridade="high",
+        #         tags="credit_card,warning,moneybag",
+        #     )
+        #
+        #     st.session_state["alerta_enviado_hoje"] = True
 
 # INICIALIZA O CACHE NA SESSÃO
 if "df_base" not in st.session_state:
