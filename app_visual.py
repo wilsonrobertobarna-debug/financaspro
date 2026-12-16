@@ -903,18 +903,18 @@ if "💰" in st.session_state.page:
                     st.error(f"{texto_personalizado}\n\n• **Banco:** {banco_reserva}\n• **Falta pagar:** R$ {falta_aportar:,.2f}")
 
                 # 📲 DISPARO DO NTFY (Apenas no mês corrente real)
-                if msg_ntfy and tipo_alerta in ["azul", "vermelho_atual", "vermelho_atrasado"] and mes_exibicao == mes_atual:
-                    if 'ntfy_disparado_hoje' not in st.session_state:
-                        try:
-                            TOPICO_NTFY = st.session_state.get('topico_ntfy', 'finançaspro_wilson')
-                            requests.post(
-                                f"https://ntfy.sh/{TOPICO_NTFY}",
-                                data=msg_ntfy.encode('utf-8'),
-                                headers={"Title": "FinançasPro - Alerta de Reserva", "Priority": "high"}
-                            )
-                            st.session_state['ntfy_disparado_hoje'] = True
-                        except Exception:
-                            pass
+                 #if msg_ntfy and tipo_alerta in ["azul", "vermelho_atual", "vermelho_atrasado"] and mes_exibicao == mes_atual:
+                    #if 'ntfy_disparado_hoje' not in st.session_state:
+                        #try:
+                            #TOPICO_NTFY = st.session_state.get('topico_ntfy', 'finançaspro_wilson')
+                            #requests.post(
+                                #f"https://ntfy.sh/{TOPICO_NTFY}",
+                                #data=msg_ntfy.encode('utf-8'),
+                                #headers={"Title": "FinançasPro - Alerta de Reserva", "Priority": "high"}
+                            #)
+                            #st.session_state['ntfy_disparado_hoje'] = True
+                        #except Exception:
+                            #pass
         
         # ==========================================
         # 🔔 ENVIAR NOTIFICAÇÃO CONSOLIDADA NO CELULAR
