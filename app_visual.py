@@ -12,6 +12,7 @@ import streamlit.components.v1 as components
 import urllib.parse
 import urllib.request
 import time
+def salvar_comprovante_leve
 st.markdown(
     """
     <style>
