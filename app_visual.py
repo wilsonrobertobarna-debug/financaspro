@@ -12,7 +12,44 @@ import streamlit.components.v1 as components
 import urllib.parse
 import urllib.request
 import time
-def salvar_comprovante_leve
+import os
+from PIL import Image
+
+PASTA_COMPROVANTES = r"C:\FinancasPro\comprovantes" if os.name == "nt" else "comprovantes"
+
+def salvar_comprovante_leve(arquivo_anexo, id_lancamento, data_ref):
+    if arquivo_anexo is None:
+        return ""
+
+    subpasta = data_ref.strftime("%Y-%m")
+    diretorio_destino = os.path.join(PASTA_COMPROVANTES, subpasta)
+    os.makedirs(diretorio_destino, exist_ok=True)
+
+    nome_original = getattr(arquivo_anexo, "name", "") or ""
+    extensao = os.path.splitext(nome_original)[1].lower()
+
+    if extensao == ".pdf":
+        nome_arquivo = f"ID_{id_lancamento}.pdf"
+        caminho_completo = os.path.join(diretorio_destino, nome_arquivo)
+        with open(caminho_completo, "wb") as f_out:
+            f_out.write(arquivo_anexo.getbuffer())
+        return f"{subpasta}/{nome_arquivo}"
+
+    nome_arquivo = f"ID_{id_lancamento}.jpg"
+    caminho_completo = os.path.join(diretorio_destino, nome_arquivo)
+
+    img = Image.open(arquivo_anexo)
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
+
+    largura_max = 900
+    if img.width > largura_max:
+        proporcao = largura_max / float(img.width)
+        nova_altura = int(float(img.height) * proporcao)
+        img = img.resize((largura_max, nova_altura), Image.Resampling.LANCZOS)
+
+    img.save(caminho_completo, format="JPEG", quality=75, optimize=True)
+    return f"{subpasta}/{nome_arquivo}"
 st.markdown(
     """
     <style>
