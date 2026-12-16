@@ -2935,6 +2935,95 @@ if "💰" in st.session_state.page:
                 use_container_width=True, 
                 hide_index=True
             )
+
+            # --- 📎 VISUALIZAR OU ANEXAR COMPROVANTE DEPOIS ---
+            st.markdown("#### 📎 Comprovante do Lançamento")
+
+            def _rotulo_lancamento(idx_linha):
+                linha = df_exibicao.loc[idx_linha]
+                id_val = str(linha.get("ID", "")).strip()
+                venc_val = str(linha.get("Vencimento", "")).strip()
+                desc_val = str(linha.get("Descrição", "")).strip()
+                val_str = str(linha.get("Valor", "")).strip()
+                comp_val = str(linha.get("Comprovante", "")).strip() if "Comprovante" in df_exibicao.columns else ""
+                icone = "📎" if comp_val and comp_val.lower() != "nan" else "➕"
+                return f"{icone} ID {id_val} | {venc_val} | {desc_val} | R$ {val_str}"
+
+            idx_escolhido = st.selectbox(
+                "Escolha o lançamento para ver ou anexar comprovante:",
+                options=df_exibicao.index.tolist(),
+                format_func=_rotulo_lancamento,
+                key="sb_comprovante_lancamento_mes"
+            )
+
+            linha_sel = df_exibicao.loc[idx_escolhido]
+            id_sel = str(linha_sel.get("ID", "")).strip()
+            comp_atual = str(linha_sel.get("Comprovante", "")).strip() if "Comprovante" in df_exibicao.columns else ""
+            if comp_atual.lower() == "nan":
+                comp_atual = ""
+
+            data_ref_anexo = hoje_br
+            for col_dt in ["Data da Compra", "Vencimento"]:
+                if col_dt in linha_sel and str(linha_sel[col_dt]).strip():
+                    dt_parse = pd.to_datetime(linha_sel[col_dt], format="%d/%m/%Y", errors="coerce")
+                    if pd.notna(dt_parse):
+                        data_ref_anexo = dt_parse.date()
+                        break
+
+            if comp_atual:
+                caminho_disco = os.path.join(PASTA_COMPROVANTES, comp_atual.replace("/", os.sep))
+                if os.path.exists(caminho_disco):
+                    ext = os.path.splitext(caminho_disco)[1].lower()
+                    if ext == ".pdf":
+                        with open(caminho_disco, "rb") as f_pdf:
+                            st.download_button(
+                                label=f"📄 Abrir / Baixar PDF ({os.path.basename(caminho_disco)})",
+                                data=f_pdf.read(),
+                                file_name=os.path.basename(caminho_disco),
+                                mime="application/pdf",
+                                key=f"dl_pdf_{id_sel}"
+                            )
+                    else:
+                        st.image(caminho_disco, caption=f"Comprovante — ID {id_sel}", use_container_width=True)
+                else:
+                    st.warning(f"⚠️ Caminho registrado na planilha (`{comp_atual}`), mas o arquivo não foi encontrado em `{PASTA_COMPROVANTES}`.")
+            else:
+                st.caption("Este lançamento ainda não tem comprovante anexado.")
+
+            novo_anexo_tardio = st.file_uploader(
+                "Anexar ou substituir comprovante (JPG, PNG ou PDF)",
+                type=["jpg", "jpeg", "png", "pdf"],
+                key=f"up_comprovante_tardio_{id_sel}"
+            )
+
+            if novo_anexo_tardio is not None:
+                if st.button("💾 Salvar Comprovante", key=f"btn_salvar_comp_{id_sel}"):
+                    caminho_rel = salvar_comprovante_leve(novo_anexo_tardio, id_sel, data_ref_anexo)
+
+                    try:
+                        cabecalho_ws = ws_base.row_values(1)
+                        col_comp_idx = cabecalho_ws.index("Comprovante") + 1 if "Comprovante" in cabecalho_ws else 13
+                        col_id_idx = cabecalho_ws.index("ID") + 1 if "ID" in cabecalho_ws else 9
+
+                        todas_linhas = ws_base.get_all_values()
+                        atualizou = False
+                        for num_linha in range(2, len(todas_linhas) + 1):
+                            linha_ws = todas_linhas[num_linha - 1]
+                            id_ws = str(linha_ws[col_id_idx - 1]).strip() if len(linha_ws) >= col_id_idx else ""
+                            if id_ws == id_sel:
+                                ws_base.update_cell(num_linha, col_comp_idx, caminho_rel)
+                                atualizou = True
+
+                        if atualizou:
+                            st.toast(f"✅ Comprovante salvo no ID {id_sel}!", icon="📎")
+                            import time
+                            time.sleep(1.0)
+                            atualizar_sessao()
+                            st.rerun()
+                        else:
+                            st.error(f"❌ Não encontrei o ID {id_sel} na planilha para gravar o caminho.")
+                    except Exception as e:
+                        st.error(f"❌ Erro ao atualizar a planilha: {e}")
         else:
             st.info("Nenhum lançamento pago registrado neste mês.")
     else:
