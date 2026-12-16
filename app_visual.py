@@ -2974,7 +2974,7 @@ if "💰" in st.session_state.page:
                 hide_index=True
             )
 
-            # --- 📎 VISUALIZAR OU ANEXAR COMPROVANTE DEPOIS ---
+# --- 📎 VISUALIZAR OU ANEXAR COMPROVANTE DEPOIS ---
             st.markdown("#### 📎 Comprovante do Lançamento")
 
             def _rotulo_lancamento(idx_linha):
@@ -3025,6 +3025,35 @@ if "💰" in st.session_state.page:
                         st.image(caminho_disco, caption=f"Comprovante — ID {id_sel}", use_container_width=True)
                 else:
                     st.warning(f"⚠️ Caminho registrado na planilha (`{comp_atual}`), mas o arquivo não foi encontrado em `{PASTA_COMPROVANTES}`.")
+
+                if st.button("🗑️ Remover Comprovante", key=f"btn_remover_comp_{id_sel}"):
+                    try:
+                        if os.path.exists(caminho_disco):
+                            os.remove(caminho_disco)
+
+                        cabecalho_ws = ws_base.row_values(1)
+                        col_comp_idx = cabecalho_ws.index("Comprovante") + 1 if "Comprovante" in cabecalho_ws else 13
+                        col_id_idx = cabecalho_ws.index("ID") + 1 if "ID" in cabecalho_ws else 9
+
+                        todas_linhas = ws_base.get_all_values()
+                        atualizou = False
+                        for num_linha in range(2, len(todas_linhas) + 1):
+                            linha_ws = todas_linhas[num_linha - 1]
+                            id_ws = str(linha_ws[col_id_idx - 1]).strip() if len(linha_ws) >= col_id_idx else ""
+                            if id_ws == id_sel:
+                                ws_base.update_cell(num_linha, col_comp_idx, "")
+                                atualizou = True
+
+                        if atualizou:
+                            st.toast(f"🗑️ Comprovante removido do ID {id_sel}!", icon="🗑️")
+                            import time
+                            time.sleep(1.0)
+                            atualizar_sessao()
+                            st.rerun()
+                        else:
+                            st.error(f"❌ Não encontrei o ID {id_sel} na planilha para limpar o comprovante.")
+                    except Exception as e:
+                        st.error(f"❌ Erro ao remover o comprovante: {e}")
             else:
                 st.caption("Este lançamento ainda não tem comprovante anexado.")
 
