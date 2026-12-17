@@ -2915,66 +2915,149 @@ if "💰" in st.session_state.page:
     st.divider()
 
     
-    # 7. TABELA FINAL (APENAS PAGOS/RECEBIDOS - ORDENADO POR VENCIMENTO E ID)
+    # # 7. TABELA FINAL (APENAS PAGOS/RECEBIDOS - ORDENADO POR VENCIMENTO E ID)
     st.write("---")
-    st.subheader("🔍 Lançamentos do Mês")
-    
-    if 'df_m_br' in locals() and not df_m_br.empty:
-        df_exibicao = df_m_br.copy()
-        
-        # 1. FILTRA APENAS STATUS PAGO/RECEBIDO (Garante que pendentes e transferências futuras somem)
-        col_status_ex = next((c for c in df_exibicao.columns if c.upper() == 'STATUS'), None)
-        
+    st.subheader("🔍 Lançamentos do Mês e Consulta Histórica")
+
+    # Base completa (se disponível no escopo) para permitir buscar meses/anos anteriores sem pesar na abertura
+    _df_base_hist = None
+    if "df_base_gs" in locals() and isinstance(df_base_gs, pd.DataFrame) and not df_base_gs.empty:
+        _df_base_hist = df_base_gs.copy()
+    elif "df_base_gs" in globals() and isinstance(globals()["df_base_gs"], pd.DataFrame) and not globals()["df_base_gs"].empty:
+        _df_base_hist = globals()["df_base_gs"].copy()
+    elif "carregar_dados_gs" in globals():
+        try:
+            _df_base_hist = carregar_dados_gs()
+        except Exception:
+            _df_base_hist = None
+
+    _df_mes_atual = df_m_br.copy() if ("df_m_br" in locals() and isinstance(df_m_br, pd.DataFrame)) else pd.DataFrame()
+
+    # Lista de períodos (MM/YYYY) disponíveis na base completa
+    opcoes_periodo = ["Mês atual (padrão)"]
+    _datas_hist = pd.Series(dtype="datetime64[ns]")
+
+    if _df_base_hist is not None and not _df_base_hist.empty:
+        _col_dt_h = next((c for c in ["Vencimento", "Data da Compra", "Data"] if c in _df_base_hist.columns), None)
+        if _col_dt_h:
+            _datas_hist = pd.to_datetime(_df_base_hist[_col_dt_h], dayfirst=True, errors="coerce")
+            _periodos_validos = sorted(
+                _datas_hist.dropna().dt.strftime("%m/%Y").unique().tolist(),
+                key=lambda x: (int(x.split("/")[1]), int(x.split("/")[0])),
+                reverse=True,
+            )
+            opcoes_periodo.extend(_periodos_validos)
+            opcoes_periodo.append("Todos os períodos")
+
+    col_p1, col_p2, col_p3 = st.columns([2, 1, 2])
+    with col_p1:
+        periodo_escolhido = st.selectbox(
+            "📅 Mês / Ano:",
+            options=opcoes_periodo,
+            index=0,
+            key="sb_filtro_mes_ano_hist",
+        )
+    with col_p2:
+        dia_escolhido = st.selectbox(
+            "📆 Dia:",
+            options=["Todos"] + [f"{d:02d}" for d in range(1, 32)],
+            index=0,
+            key="sb_filtro_dia_hist",
+        )
+    with col_p3:
+        termo_busca = st.text_input(
+            "🔎 Produto, descrição ou local:",
+            placeholder="Ex.: mercado, açougue, ano passado...",
+            key="txt_busca_lancamento_hist",
+        )
+
+    _usando_consulta_hist = (
+        periodo_escolhido != "Mês atual (padrão)"
+        or dia_escolhido != "Todos"
+        or bool(termo_busca.strip())
+    )
+
+    if _usando_consulta_hist and _df_base_hist is not None and not _df_base_hist.empty:
+        df_exibicao = _df_base_hist.copy()
+        _col_dt_ex = next((c for c in ["Vencimento", "Data da Compra", "Data"] if c in df_exibicao.columns), None)
+        _dt_series = pd.to_datetime(df_exibicao[_col_dt_ex], dayfirst=True, errors="coerce") if _col_dt_ex else pd.Series(pd.NaT, index=df_exibicao.index)
+
+        if periodo_escolhido not in ("Mês atual (padrão)", "Todos os períodos"):
+            df_exibicao = df_exibicao[_dt_series.dt.strftime("%m/%Y") == periodo_escolhido]
+            _dt_series = _dt_series.loc[df_exibicao.index]
+
+        if dia_escolhido != "Todos":
+            df_exibicao = df_exibicao[_dt_series.dt.strftime("%d") == dia_escolhido]
+
+        if termo_busca.strip():
+            _t = termo_busca.strip().lower()
+            _cols_texto = [c for c in ["Descrição", "Descricao", "Beneficiário", "Beneficiario", "Favorecido", "Categoria", "Banco"] if c in df_exibicao.columns]
+            if _cols_texto:
+                _mascara_txt = pd.Series(False, index=df_exibicao.index)
+                for _c in _cols_texto:
+                    _mascara_txt = _mascara_txt | df_exibicao[_c].fillna("").astype(str).str.lower().str.contains(_t, regex=False)
+                df_exibicao = df_exibicao[_mascara_txt]
+    else:
+        df_exibicao = _df_mes_atual.copy()
+
+    if not df_exibicao.empty:
+        # 1. FILTRA APENAS STATUS PAGO/RECEBIDO
+        col_status_ex = next((c for c in df_exibicao.columns if c.upper() == "STATUS"), None)
+
         if col_status_ex:
-            df_exibicao = df_exibicao[df_exibicao[col_status_ex].astype(str).str.upper().str.strip().isin(['PAGO', 'RECEBIDO', 'LIQUIDADO', 'OK'])]
+            df_exibicao = df_exibicao[
+                df_exibicao[col_status_ex].astype(str).str.upper().str.strip().isin(["PAGO", "RECEBIDO", "LIQUIDADO", "OK"])
+            ]
         else:
             df_exibicao = df_exibicao.iloc[0:0]
-            
+
         # 2. ORDENAÇÃO POR VENCIMENTO E DESEMPATE PELO ID (Mais recentes no topo)
         cols_ordenacao = []
         ordem_crescente = []
         cols_temp = []
 
-        if 'Vencimento' in df_exibicao.columns:
-            df_exibicao['DT_ORDEM'] = pd.to_datetime(df_exibicao['Vencimento'], format='%d/%m/%Y', errors='coerce')
-            cols_ordenacao.append('DT_ORDEM')
-            ordem_crescente.append(False) # Data mais recente primeiro
-            cols_temp.append('DT_ORDEM')
+        if "Vencimento" in df_exibicao.columns:
+            df_exibicao["DT_ORDEM"] = pd.to_datetime(df_exibicao["Vencimento"], format="%d/%m/%Y", errors="coerce")
+            cols_ordenacao.append("DT_ORDEM")
+            ordem_crescente.append(False)
+            cols_temp.append("DT_ORDEM")
 
-        if 'ID' in df_exibicao.columns:
-            df_exibicao['ID_num'] = pd.to_numeric(df_exibicao['ID'], errors='coerce')
-            cols_ordenacao.append('ID_num')
-            ordem_crescente.append(False) # Maior ID primeiro (desempate no mesmo dia)
-            cols_temp.append('ID_num')
+        if "ID" in df_exibicao.columns:
+            df_exibicao["ID_num"] = pd.to_numeric(df_exibicao["ID"], errors="coerce")
+            cols_ordenacao.append("ID_num")
+            ordem_crescente.append(False)
+            cols_temp.append("ID_num")
 
         if cols_ordenacao:
             df_exibicao = df_exibicao.sort_values(
-                by=cols_ordenacao, 
-                ascending=ordem_crescente, 
-                na_position='last'
+                by=cols_ordenacao,
+                ascending=ordem_crescente,
+                na_position="last",
             )
             df_exibicao = df_exibicao.drop(columns=cols_temp)
 
         # 3. BUSCA SEGURA DA COLUNA BENEFICIÁRIO
-        col_ben_ex = next((c for c in ['Beneficiário', 'Beneficiario', 'Favorecido'] if c in df_exibicao.columns), None)
+        col_ben_ex = next((c for c in ["Beneficiário", "Beneficiario", "Favorecido"] if c in df_exibicao.columns), None)
         if col_ben_ex:
-            df_exibicao['Beneficiário_Exibicao'] = df_exibicao[col_ben_ex].fillna('').astype(str).str.strip()
+            df_exibicao["Beneficiário_Exibicao"] = df_exibicao[col_ben_ex].fillna("").astype(str).str.strip()
         else:
-            df_exibicao['Beneficiário_Exibicao'] = ''
-        
-        # Garante que as colunas exibidas existam no dataframe para evitar erros
-        colunas_exibir = ['ID', 'Vencimento', 'Beneficiário_Exibicao', 'Descrição', 'Valor', 'Categoria', 'Banco', 'Status', 'Tipo']
+            df_exibicao["Beneficiário_Exibicao"] = ""
+
+        colunas_exibir = ["ID", "Vencimento", "Beneficiário_Exibicao", "Descrição", "Valor", "Categoria", "Banco", "Status", "Tipo"]
         colunas_disponiveis = [col for col in colunas_exibir if col in df_exibicao.columns]
-        
+
         if not df_exibicao.empty:
-            df_final_mes = df_exibicao[colunas_disponiveis].rename(columns={'Beneficiário_Exibicao': 'Beneficiário'})
+            if _usando_consulta_hist:
+                st.caption(f"Mostrando **{len(df_exibicao)}** registro(s) encontrado(s) na consulta.")
+
+            df_final_mes = df_exibicao[colunas_disponiveis].rename(columns={"Beneficiário_Exibicao": "Beneficiário"})
             st.dataframe(
-                df_final_mes, 
-                use_container_width=True, 
-                hide_index=True
+                df_final_mes,
+                use_container_width=True,
+                hide_index=True,
             )
 
-# --- 📎 VISUALIZAR OU ANEXAR COMPROVANTE DEPOIS ---
+            # --- 📎 VISUALIZAR OU ANEXAR COMPROVANTE DEPOIS ---
             st.markdown("#### 📎 Comprovante do Lançamento")
 
             def _rotulo_lancamento(idx_linha):
@@ -2991,7 +3074,7 @@ if "💰" in st.session_state.page:
                 "Escolha o lançamento para ver ou anexar comprovante:",
                 options=df_exibicao.index.tolist(),
                 format_func=_rotulo_lancamento,
-                key="sb_comprovante_lancamento_mes"
+                key="sb_comprovante_lancamento_mes",
             )
 
             linha_sel = df_exibicao.loc[idx_escolhido]
@@ -3000,7 +3083,7 @@ if "💰" in st.session_state.page:
             if comp_atual.lower() == "nan":
                 comp_atual = ""
 
-            data_ref_anexo = hoje_br
+            data_ref_anexo = hoje_br if "hoje_br" in locals() else datetime.now().date()
             for col_dt in ["Data da Compra", "Vencimento"]:
                 if col_dt in linha_sel and str(linha_sel[col_dt]).strip():
                     dt_parse = pd.to_datetime(linha_sel[col_dt], format="%d/%m/%Y", errors="coerce")
@@ -3019,7 +3102,7 @@ if "💰" in st.session_state.page:
                                 data=f_pdf.read(),
                                 file_name=os.path.basename(caminho_disco),
                                 mime="application/pdf",
-                                key=f"dl_pdf_{id_sel}"
+                                key=f"dl_pdf_{id_sel}",
                             )
                     else:
                         st.image(caminho_disco, caption=f"Comprovante — ID {id_sel}", use_container_width=True)
@@ -3046,9 +3129,9 @@ if "💰" in st.session_state.page:
 
                         if atualizou:
                             st.toast(f"🗑️ Comprovante removido do ID {id_sel}!", icon="🗑️")
-                            import time
                             time.sleep(1.0)
-                            atualizar_sessao()
+                            if "atualizar_sessao" in globals():
+                                atualizar_sessao()
                             st.rerun()
                         else:
                             st.error(f"❌ Não encontrei o ID {id_sel} na planilha para limpar o comprovante.")
@@ -3060,7 +3143,7 @@ if "💰" in st.session_state.page:
             novo_anexo_tardio = st.file_uploader(
                 "Anexar ou substituir comprovante (JPG, PNG ou PDF)",
                 type=["jpg", "jpeg", "png", "pdf"],
-                key=f"up_comprovante_tardio_{id_sel}"
+                key=f"up_comprovante_tardio_{id_sel}",
             )
 
             if novo_anexo_tardio is not None:
@@ -3083,16 +3166,18 @@ if "💰" in st.session_state.page:
 
                         if atualizou:
                             st.toast(f"✅ Comprovante salvo no ID {id_sel}!", icon="📎")
-                            import time
                             time.sleep(1.0)
-                            atualizar_sessao()
+                            if "atualizar_sessao" in globals():
+                                atualizar_sessao()
                             st.rerun()
                         else:
                             st.error(f"❌ Não encontrei o ID {id_sel} na planilha para gravar o caminho.")
                     except Exception as e:
                         st.error(f"❌ Erro ao atualizar a planilha: {e}")
         else:
-            st.info("Nenhum lançamento pago registrado neste mês.")
+            st.info("Nenhum lançamento pago encontrado para este filtro.")
+    elif _usando_consulta_hist:
+        st.info("Nenhum lançamento encontrado com esse mês/ano, dia ou palavra-chave.")
     else:
         st.warning("A base de dados está vazia para este mês.")
         
