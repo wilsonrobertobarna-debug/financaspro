@@ -3377,7 +3377,7 @@ elif "Pendências" in aba:
         st.info("Nenhum banco com pendências no período selecionado.")
 
     st.markdown("---")
-   st.markdown("---")
+   
     # --- SELEÇÃO DE BANCO (APENAS PARA CARTÃO) E BOTÃO DE BAIXA ---
     if not df_v.empty:
         tem_cartao_nas_pendencias = False
