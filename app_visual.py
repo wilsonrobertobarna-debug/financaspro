@@ -3377,32 +3377,51 @@ elif "Pendências" in aba:
         st.info("Nenhum banco com pendências no período selecionado.")
 
     st.markdown("---")
-    # --- SELEÇÃO DE BANCO E BOTÃO DE BAIXA ---
+   st.markdown("---")
+    # --- SELEÇÃO DE BANCO (APENAS PARA CARTÃO) E BOTÃO DE BAIXA ---
     if not df_v.empty:
-        c_data, c_banco_pag = st.columns(2)
+        tem_cartao_nas_pendencias = False
+        if "Banco" in df_v.columns:
+            for b_item in df_v["Banco"].astype(str).str.upper():
+                if "CARTA" in b_item or "CART" in b_item or "CRÉD" in b_item or "CRED" in b_item:
+                    tem_cartao_nas_pendencias = True
+                    break
 
-        with c_data:
+        if tem_cartao_nas_pendencias:
+            c_data, c_banco_pag = st.columns(2)
+            with c_data:
+                nova_data = st.date_input(
+                    "Data de pagamento para baixa:",
+                    hoje_br,
+                    format="DD/MM/YYYY",
+                    key="data_baixa_pend",
+                )
+            with c_banco_pag:
+                bancos_pagamento_disponiveis = (
+                    sorted(bancos_disponiveis)
+                    if "bancos_disponiveis" in locals() and bancos_disponiveis
+                    else []
+                )
+                banco_origem_pagamento = st.selectbox(
+                    "🏦 Banco para quitar/pagar:",
+                    [""] + bancos_pagamento_disponiveis,
+                    key="banco_origem_pagamento_pend",
+                )
+        else:
             nova_data = st.date_input(
                 "Data de pagamento para baixa:",
                 hoje_br,
                 format="DD/MM/YYYY",
                 key="data_baixa_pend",
             )
-
-        with c_banco_pag:
-            bancos_pagamento_disponiveis = sorted(bancos_disponiveis) if "bancos_disponiveis" in locals() and bancos_disponiveis else []
-            banco_origem_pagamento = st.selectbox(
-                "🏦 Banco para quitar/pagar (Opcional):",
-                [""] + bancos_pagamento_disponiveis,
-                key="banco_origem_pagamento_pend",
-            )
+            banco_origem_pagamento = ""
 
     st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
     if st.button("✅ BAIXAR SELECIONADOS", key="btn_baixa_final"):
         tem_cartao_nas_pendencias = False
         if not df_v.empty and "Banco" in df_v.columns:
             for b_item in df_v["Banco"].astype(str).str.upper():
-                if "CARTA" in b_item or "CART" in b_item or "CRÉD" in b_item:
+                if "CARTA" in b_item or "CART" in b_item or "CRÉD" in b_item or "CRED" in b_item:
                     tem_cartao_nas_pendencias = True
                     break
 
@@ -3427,10 +3446,15 @@ elif "Pendências" in aba:
                     ws_base.update_cell(linha_sheets, idx_venc, f"'{nova_data.strftime('%d/%m/%Y')}")
                     sucessos += 1
 
-                # --- TRANSFERÊNCIA AUTOMÁTICA PELO VALOR LÍQUIDO (DÉBITOS - CRÉDITOS) ---
+                # --- TRANSFERÊNCIA AUTOMÁTICA PELO VALOR LÍQUIDO (APENAS CARTÕES) ---
                 if banco_origem_pagamento and not df_v.empty:
+                    df_v_cartoes = df_v[
+                        df_v["Banco"].astype(str).str.upper().str.contains(
+                            r"CARTA|CART|CRÉD|CRED", regex=True, na=False
+                        )
+                    ]
                     linhas_liquidas = []
-                    for banco_nome, grp_banco in df_v.groupby("Banco"):
+                    for banco_nome, grp_banco in df_v_cartoes.groupby("Banco"):
                         liquida_b = _calcular_liquido_linhas(grp_banco)
                         linhas_liquidas.append({"Banco": banco_nome, "V_Liquido": liquida_b})
                     soma_por_cartao = pd.DataFrame(linhas_liquidas)
@@ -3497,7 +3521,7 @@ elif "Pendências" in aba:
                         ])
                         max_id += 1
 
-                st.toast(f"✅ {sucessos} itens baixados e transferência gerada com sucesso!", icon="💰")
+                st.toast(f"✅ {sucessos} itens baixados com sucesso!", icon="💰")
                 if "atualizar_sessao" in globals():
                     atualizar_sessao()
                 st.rerun()
