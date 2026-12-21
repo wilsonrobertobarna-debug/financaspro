@@ -1732,6 +1732,10 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
             status_opcoes = ["Pago", "Pendente"]
             index_status = status_opcoes.index(item['Status']) if item['Status'] in status_opcoes else 0
 
+            comp_atual_str = str(item.get('Comprovante', '') or '').strip()
+            if comp_atual_str.lower() in ("nan", "none"):
+                comp_atual_str = ""
+
             container_edicao = st.container()
             with container_edicao:
                 
@@ -1739,7 +1743,6 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                 if eh_transf:
                     benef_transf_exibicao = benef_item_bruto or "Titular"
 
-                    # MODO TRANSFERÊNCIA: Mostra um resumo claro de origem/destino e libera Data e Valor
                     st.info(
                         f"🔄 **Editando Transferência**\n\n"
                         f"*{item.get('Descrição', '')}*\n"
@@ -1752,7 +1755,6 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     st.markdown("")
                     ed_val = st.number_input("Alterar Valor:", value=float(item['V_Num']), step=0.01, format="%.2f", key=f"ed_val_{item_id}")
                     
-                    # Variáveis fixas para transferência (preservando o beneficiário da transferência)
                     ed_desc = item['Descrição']
                     ed_benef = benef_transf_exibicao
                     val_cat = str(item.get('Categoria', ''))
@@ -1762,7 +1764,6 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     ed_sta = item.get('Status', 'Pago')
                     
                 else:
-                    # MODO LANÇAMENTO NORMAL: TUDO ABERTO E EDITÁVEL!
                     st.markdown("")
                     ed_dat = st.date_input("Alterar Vencimento:", value=data_atual_dt, format="DD/MM/YYYY", key=f"ed_dat_{item_id}")
                     
@@ -1811,7 +1812,7 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                         df_b_temp = carregar_bancos_manual_gs()
                         if not df_b_temp.empty:
                             bancos_existentes = sorted(df_b_temp.iloc[:, 0].dropna().astype(str).str.strip().unique().tolist())
-                    except:
+                    except Exception:
                         pass
                     
                     if not bancos_existentes and 'Banco' in df_base.columns:
@@ -1833,6 +1834,27 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     st.markdown("")
                     ed_sta = st.selectbox("Status:", status_opcoes, index=index_status, key=f"ed_sta_{item_id}")
 
+                # --- 📎 COMPROVANTE (ANEXAR / SUBSTITUIR / REMOVER) ---
+                st.markdown("<br>", unsafe_allow_html=True)
+                if comp_atual_str:
+                    st.caption(f"📎 Comprovante atual: `{comp_atual_str}`")
+                else:
+                    st.caption("Este lançamento ainda não tem comprovante anexado.")
+
+                up_ver_ed = st.session_state.get(f"up_comp_ed_ver_{item_id}", 0)
+                anexo_ed_mob = st.file_uploader(
+                    "📎 Anexar ou substituir comprovante",
+                    type=["jpg", "jpeg", "png", "pdf"],
+                    key=f"up_comp_ed_mob_{item_id}_{up_ver_ed}",
+                )
+
+                remover_comp_ed = False
+                if comp_atual_str:
+                    remover_comp_ed = st.checkbox(
+                        "🗑️ Remover comprovante atual ao salvar",
+                        key=f"chk_rm_comp_ed_{item_id}",
+                    )
+
                 st.markdown("<br>", unsafe_allow_html=True)
                 col_ed1, col_ed2 = st.columns(2)
                 
@@ -1844,8 +1866,6 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     todos_registros = ws_base.get_all_values()
                     linhas_para_atualizar = []
                     
-                    # Se for transferência, precisamos achar AS DUAS PONTAS (mesma descrição e valor)
-                    # Se for normal, acha apenas pelo ID exato
                     for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
                         try:
                             if len(row_values) >= 9:
@@ -1853,50 +1873,62 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                                 if row_id == id_alvo:
                                     linhas_para_atualizar.append(idx_linha)
                                     
-                                # Se for transferência, procura também a linha irmã (mesma descrição e mesmo valor)
                                 if eh_transf and len(row_values) >= 3:
                                     if row_values[2] == item.get('Descrição', ''):
                                         if idx_linha not in linhas_para_atualizar:
                                             val_limpo_row = row_values[1].replace('R$', '').replace('.', '').replace(',', '.').strip()
                                             if float(val_limpo_row or 0) == float(item.get('V_Num', 0)):
                                                 linhas_para_atualizar.append(idx_linha)
-                        except:
+                        except Exception:
                             pass
                     
                     if not linhas_para_atualizar:
                         linhas_para_atualizar = [int(float(item.get('linha_planilha', id_alvo)))]
 
+                    novo_comp_salvo = ""
+                    if anexo_ed_mob is not None:
+                        try:
+                            novo_comp_salvo = salvar_comprovante_leve(anexo_ed_mob, str(id_alvo), ed_dat)
+                        except Exception as e:
+                            st.warning(f"⚠️ Alterações salvas, mas não foi possível anexar o comprovante: {e}")
+                            novo_comp_salvo = ""
+
                     for linha_id in linhas_para_atualizar:
-                        # Recupera os dados originais desta linha específica da planilha para não misturar as pontas
                         row_atual = todos_registros[linha_id - 1]
                         orig_cat = row_atual[3] if len(row_atual) > 3 else ''
                         orig_tipo = row_atual[4] if len(row_atual) > 4 else ''
                         orig_banco = row_atual[5] if len(row_atual) > 5 else ''
                         orig_benef = row_atual[9].strip() if len(row_atual) > 9 and row_atual[9] else ''
+                        orig_comp = row_atual[12].strip() if len(row_atual) > 12 and row_atual[12] else ''
 
-                        # Data e Valor sempre atualizam nas pontas da transferência (ou no lançamento normal)
                         ws_base.update_cell(linha_id, 1, f"'{ed_dat.strftime('%d/%m/%Y')}")
                         v_str_ed = f"'{ed_val:.2f}".replace('.', ',')
                         ws_base.update_cell(linha_id, 2, v_str_ed)
                         ws_base.update_cell(linha_id, 3, ed_desc)
                         
                         if eh_transf:
-                            # TRAVA ABSOLUTA PARA TRANSFERÊNCIA: 
-                            # Mantém Banco, Categoria, Tipo e Beneficiário de cada ponta (padrão "Titular" se vazio)
                             benef_final_transf = orig_benef or ed_benef or "Titular"
                             ws_base.update_cell(linha_id, 4, orig_cat)
                             ws_base.update_cell(linha_id, 5, orig_tipo)
                             ws_base.update_cell(linha_id, 6, orig_banco)
                             ws_base.update_cell(linha_id, 10, benef_final_transf)
+                            comp_final_linha = novo_comp_salvo if novo_comp_salvo else ("" if remover_comp_ed else orig_comp)
                         else:
-                            # Lançamento normal aceita alteração
                             ws_base.update_cell(linha_id, 4, ed_cat)
                             ws_base.update_cell(linha_id, 5, ed_tipo)
                             ws_base.update_cell(linha_id, 6, ed_bnc)
                             ws_base.update_cell(linha_id, 10, ed_benef)
+                            if novo_comp_salvo:
+                                comp_final_linha = novo_comp_salvo
+                            elif remover_comp_ed:
+                                comp_final_linha = ""
+                            else:
+                                comp_final_linha = orig_comp
                         
                         ws_base.update_cell(linha_id, 7, ed_sta)
+                        ws_base.update_cell(linha_id, 13, comp_final_linha)
 
+                    st.session_state[f"up_comp_ed_ver_{item_id}"] = up_ver_ed + 1
                     st.toast("✅ Atualização sincronizada com segurança!", icon="💰")
                     st.session_state["abrir_expander"] = True
                     atualizar_sessao()
