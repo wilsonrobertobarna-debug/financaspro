@@ -1275,11 +1275,11 @@ with st.sidebar.expander("🚀 Novo Lançamento", expanded=st.session_state.expa
         v_str = f"{f_val:.2f}".replace('.', ',')
         f_compra_str = f_compra.strftime("%d/%m/%Y")
         
-        # --- 📎 SALVA O COMPROVANTE UMA ÚNICA VEZ ANTES DO LOOP ---
+       # --- 📎 SALVA O COMPROVANTE UMA ÚNICA VEZ ANTES DO LOOP ---
         caminho_comp_novo = ""
-        if anexo_novo_lanc is not None:
+        if anexo_novo_mob is not None:
             try:
-                caminho_comp_novo = salvar_comprovante_leve(anexo_novo_lanc, str(proximo_id), f_compra)
+                caminho_comp_novo = salvar_comprovante_leve(anexo_novo_mob, str(proximo_id), f_compra)
             except Exception as e:
                 st.warning(f"⚠️ Lançamento salvo, mas não foi possível anexar o comprovante: {e}")
                 caminho_comp_novo = ""
