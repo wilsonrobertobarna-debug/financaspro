@@ -1217,8 +1217,8 @@ with st.sidebar.expander("🚀 Novo Lançamento", expanded=st.session_state.expa
             "📎 Anexar comprovante (opcional — JPG, PNG ou PDF)",
         type=["jpg", "jpeg", "png", "pdf"],
         key=f"up_comp_novo_mob_{st.session_state.up_comp_novo_ver}",
-)
-st.markdown("<br>", unsafe_allow_html=True)
+        )
+        st.markdown("<br>", unsafe_allow_html=True)
         botao_salvar = st.form_submit_button("Salvar Lançamento")
 
     # 3. Processamento do salvamento fora/logo após o form
