@@ -15,7 +15,7 @@ import time
 import os
 from PIL import Image
 
-PASTA_COMPROVANTES = r"C:\FinancasPro\comprovantes" if os.name == "nt" else "comprovantes"
+PASTA_COMPROVANTES = r"C:\FinancasPro_V602\Comprovantes" if os.name == "nt" else "comprovantes"
 
 def salvar_comprovante_leve(arquivo_anexo, id_lancamento, data_ref):
     if arquivo_anexo is None:
