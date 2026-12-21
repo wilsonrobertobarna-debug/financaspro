@@ -1068,6 +1068,9 @@ aba = st.session_state.page
 if "expander_lancamento_aberto" not in st.session_state:
     st.session_state.expander_lancamento_aberto = False
 
+if "up_comp_novo_ver" not in st.session_state:
+    st.session_state.up_comp_novo_ver = 0
+
 # --- GATILHO DE LIMPEZA DO FORMULÁRIO (ATRIBUIÇÃO SEGURA) ---
 if st.session_state.get('limpar_form_pendente', False):
     st.session_state['val_novo_lancamento'] = 0.0
@@ -1077,8 +1080,8 @@ if st.session_state.get('limpar_form_pendente', False):
     st.session_state['sb_bnfc_novo_lancamento'] = ""
     st.session_state['input_km_lancamento'] = 0.0
     st.session_state['input_litros_lancamento'] = 0.0
-    # 🔑 Adicionamos o reset da categoria para sumir com os campos de veículo:
-    st.session_state['cat_novo_lancamento'] = "Outros"  # ou a primeira categoria padrão que preferir
+    st.session_state['cat_novo_lancamento'] = "Outros"
+    st.session_state.up_comp_novo_ver += 1  # Limpa o comprovante após salvar
     st.session_state['limpar_form_pendente'] = False
 # -------------------------------------------------------------
 
@@ -1209,7 +1212,13 @@ with st.sidebar.expander("🚀 Novo Lançamento", expanded=st.session_state.expa
             st.warning(f"⚠️ **Atenção:** Já existe um lançamento idêntico ({f_desc} - R$ {f_val:,.2f}) para hoje!")
             confirma_dup = st.checkbox("Sim, quero duplicar este lançamento mesmo assim", key="chk_confirma_dup")
         # -----------------------------------------------------------
-            
+        st.markdown("<br>", unsafe_allow_html=True)
+        anexo_novo_lanc = st.file_uploader(
+            "📎 Anexar comprovante (opcional — JPG, PNG ou PDF)",
+            type=["jpg", "jpeg", "png", "pdf"],
+            key=f"up_comp_novo_pc_{st.session_state.up_comp_novo_ver}",
+        )
+        st.markdown("<br>", unsafe_allow_html=True)    
         botao_salvar = st.form_submit_button("Salvar Lançamento")
 
     # 3. Processamento do salvamento fora/logo após o form
@@ -1266,6 +1275,18 @@ with st.sidebar.expander("🚀 Novo Lançamento", expanded=st.session_state.expa
         v_str = f"{f_val:.2f}".replace('.', ',')
         f_compra_str = f_compra.strftime("%d/%m/%Y")
         
+        # --- 📎 SALVA O COMPROVANTE UMA ÚNICA VEZ ANTES DO LOOP ---
+        caminho_comp_novo = ""
+        if anexo_novo_lanc is not None:
+            try:
+                caminho_comp_novo = salvar_comprovante_leve(anexo_novo_lanc, str(proximo_id), f_compra)
+            except Exception as e:
+                st.warning(f"⚠️ Lançamento salvo, mas não foi possível anexar o comprovante: {e}")
+                caminho_comp_novo = ""
+
+        v_str = f"{f_val:.2f}".replace('.', ',')
+        f_compra_str = f_compra.strftime("%d/%m/%Y")
+        
         for i in range(f_par):
             nova_data = t_dat + relativedelta(months=i)
             
@@ -1274,8 +1295,6 @@ with st.sidebar.expander("🚀 Novo Lançamento", expanded=st.session_state.expa
             else:
                 desc_com_parcela = f_desc.strip()
             
-            # Nota: Certifique-se de que a sua planilha no Google Sheets possui as colunas para receber Km e Litros, 
-            # ou o append vai apenas preencher as ordens de colunas existentes.
             ws_base.append_row([
                 nova_data.strftime("%d/%m/%Y"),
                 v_str,
@@ -1287,8 +1306,9 @@ with st.sidebar.expander("🚀 Novo Lançamento", expanded=st.session_state.expa
                 f_compra_str,
                 proximo_id + i,
                 beneficiario_final,
-                f_km,       # Salva o Km preenchido
-                f_litros    # Salva os litros preenchidos
+                f_km,               # Salva o Km preenchido (col 11)
+                f_litros,           # Salva os litros preenchidos (col 12)
+                caminho_comp_novo,  # Mesmo comprovante em todas as parcelas (col 13)
             ])
         
         st.toast(f"✅ Lançamento {proximo_id} salvo!", icon="💰")
