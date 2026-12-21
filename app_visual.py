@@ -2915,9 +2915,11 @@ if "💰" in st.session_state.page:
     st.divider()
 
     
-    # # 7. TABELA FINAL (APENAS PAGOS/RECEBIDOS - ORDENADO POR VENCIMENTO E ID)
+    # 7. TABELA FINAL (APENAS PAGOS/RECEBIDOS - ORDENADO POR VENCIMENTO E ID)
     st.write("---")
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
     st.subheader("🔍 Lançamentos do Mês e Consulta Histórica")
+    st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 
     # Base completa (se disponível no escopo) para permitir buscar meses/anos anteriores sem pesar na abertura
     _df_base_hist = None
@@ -2949,25 +2951,43 @@ if "💰" in st.session_state.page:
             opcoes_periodo.extend(_periodos_validos)
             opcoes_periodo.append("Todos os períodos")
 
+    # Respiro seguro entre abas/cabeçalho e os filtros no celular
+    st.markdown(
+        """
+        <style>
+        @media (max-width: 768px) {
+            div[data-testid="stTextInput"] label,
+            div[data-testid="stSelectbox"] label {
+                margin-top: 8px !important;
+                margin-bottom: 4px !important;
+                padding-top: 2px !important;
+                line-height: 1.3 !important;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
     col_p1, col_p2, col_p3 = st.columns([2, 1, 2])
     with col_p1:
         periodo_escolhido = st.selectbox(
-            "📅 Mês / Ano:",
+            "📅 Mês / Ano",
             options=opcoes_periodo,
             index=0,
             key="sb_filtro_mes_ano_hist",
         )
     with col_p2:
         dia_escolhido = st.selectbox(
-            "📆 Dia:",
+            "📆 Dia",
             options=["Todos"] + [f"{d:02d}" for d in range(1, 32)],
             index=0,
             key="sb_filtro_dia_hist",
         )
     with col_p3:
         termo_busca = st.text_input(
-            "🔎 Produto, descrição ou local:",
-            placeholder="Ex.: mercado, açougue, ano passado...",
+            "🔎 Buscar",
+            placeholder="Produto, descrição ou local",
             key="txt_busca_lancamento_hist",
         )
 
