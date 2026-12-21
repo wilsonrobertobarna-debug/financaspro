@@ -1213,12 +1213,12 @@ with st.sidebar.expander("🚀 Novo Lançamento", expanded=st.session_state.expa
             confirma_dup = st.checkbox("Sim, quero duplicar este lançamento mesmo assim", key="chk_confirma_dup")
         # -----------------------------------------------------------
         st.markdown("<br>", unsafe_allow_html=True)
-        anexo_novo_lanc = st.file_uploader(
+        anexo_novo_mob = st.file_uploader(
             "📎 Anexar comprovante (opcional — JPG, PNG ou PDF)",
-            type=["jpg", "jpeg", "png", "pdf"],
-            key=f"up_comp_novo_pc_{st.session_state.up_comp_novo_ver}",
-        )
-        st.markdown("<br>", unsafe_allow_html=True)    
+        type=["jpg", "jpeg", "png", "pdf"],
+        key=f"up_comp_novo_mob_{st.session_state.up_comp_novo_ver}",
+)
+st.markdown("<br>", unsafe_allow_html=True)
         botao_salvar = st.form_submit_button("Salvar Lançamento")
 
     # 3. Processamento do salvamento fora/logo após o form
