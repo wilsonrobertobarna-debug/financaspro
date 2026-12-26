@@ -1652,6 +1652,51 @@ with st.sidebar.expander("💸 Transferência", expanded=False):
 if "abrir_expander" not in st.session_state:
     st.session_state["abrir_expander"] = False
 
+import re
+import unicodedata
+
+
+def _normalizar_texto_chave(txt: str) -> str:
+    s = unicodedata.normalize("NFKD", str(txt or "")).encode("ascii", "ignore").decode("utf-8")
+    return re.sub(r"\s+", " ", s.strip().lower())
+
+
+def _extrair_parcela_info(desc: str):
+    """Retorna (desc_base, parc_atual, parc_total) se houver padrão X/Y, senão (desc_norm, None, None)."""
+    texto = str(desc or "")
+    m = re.search(r"(\d+)\s*/\s*(\d+)", texto)
+    desc_sem_parc = re.sub(r"\s*\(?\d+\s*/\s*\d+\)?\s*", " ", texto).strip()
+    base = _normalizar_texto_chave(desc_sem_parc or texto)
+    if m:
+        return base, int(m.group(1)), int(m.group(2))
+    return base, None, None
+
+
+def _parse_valor_br(val_str) -> float:
+    s = str(val_str or "").replace("R$", "").replace(".", "").replace(",", ".").strip()
+    try:
+        return round(float(s), 2)
+    except Exception:
+        return 0.0
+
+
+def _parse_data_br(dt_str):
+    try:
+        return datetime.strptime(str(dt_str or "").strip(), "%d/%m/%Y")
+    except Exception:
+        return datetime.max
+
+
+def _assinatura_parcela_row(row_values, item_fallback=None):
+    desc = row_values[2] if len(row_values) > 2 else (item_fallback.get("Descrição", "") if item_fallback else "")
+    banco = row_values[5] if len(row_values) > 5 else (item_fallback.get("Banco", "") if item_fallback else "")
+    valor_num = _parse_valor_br(
+        row_values[1] if len(row_values) > 1 else (item_fallback.get("V_Num", 0) if item_fallback else 0)
+    )
+    base, p_atual, p_total = _extrair_parcela_info(desc)
+    return (base, _normalizar_texto_chave(banco), f"{valor_num:.2f}", p_total), p_atual, p_total
+
+
 with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state["abrir_expander"]):
     if not df_base.empty:
         # Inicializa o valor selecionado no session_state se não existir
@@ -1661,14 +1706,17 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
         # Monta a lista com ID, Vencimento, Descrição, Beneficiário, Categoria, Tipo e Valor
         lista_edit = {}
         for _, r in df_base.iloc[::-1].iterrows():
-            benef = r.get('Beneficiário', r.get('Beneficiario', 'N/D'))
-            cat = r.get('Categoria', 'N/D')
-            tipo = r.get('Tipo', 'N/D')
-            label = f"ID {r['ID']} | {r['Vencimento']} | {r['Descrição']} | Benef: {benef} | Cat: {cat} ({tipo}) | R$ {r['Valor']}"
+            benef = r.get("Beneficiário", r.get("Beneficiario", "N/D"))
+            cat = r.get("Categoria", "N/D")
+            tipo = r.get("Tipo", "N/D")
+            label = (
+                f"ID {r['ID']} | {r['Vencimento']} | {r['Descrição']} | "
+                f"Benef: {benef} | Cat: {cat} ({tipo}) | R$ {r['Valor']}"
+            )
             lista_edit[label] = r
 
         opcoes_selectbox = [""] + list(lista_edit.keys())
-        
+
         # Garante que o valor salvo no state é válido nas opções atuais, senão reseta para ""
         current_val = st.session_state["selectbox_ajuste_val"]
         if current_val not in opcoes_selectbox:
@@ -1680,65 +1728,80 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
 
         # O selectbox lê e escreve direto no session_state
         escolha = st.selectbox(
-            "Selecione para Alterar/Excluir:", 
-            opcoes_selectbox, 
+            "Selecione para Alterar/Excluir:",
+            opcoes_selectbox,
             index=opcoes_selectbox.index(current_val) if current_val in opcoes_selectbox else 0,
             key="selectbox_ajuste_val",
-            on_change=abrir_gaveta
+            on_change=abrir_gaveta,
         )
-            
+
         if escolha:
             item = lista_edit[escolha]
-            item_id = item['ID']
-            
+            item_id = item["ID"]
+
             # Conversão segura da data
-            venc_bruto = item.get('Vencimento', '')
+            venc_bruto = item.get("Vencimento", "")
             try:
                 data_atual_dt = datetime.strptime(str(venc_bruto).strip(), "%d/%m/%Y")
             except Exception:
                 data_atual_dt = datetime.today()
 
             # Identifica se é uma transferência
-            tipo_atual_str = str(item.get('Tipo', '')).capitalize()
-            desc_atual_str = str(item.get('Descrição', ''))
-            eh_transf = ("Transferência" in tipo_atual_str) or ("TR:" in desc_atual_str) or ("TR (" in desc_atual_str)
+            tipo_atual_str = str(item.get("Tipo", "")).capitalize()
+            desc_atual_str = str(item.get("Descrição", ""))
+            eh_transf = (
+                ("Transferência" in tipo_atual_str)
+                or ("TR:" in desc_atual_str)
+                or ("TR (" in desc_atual_str)
+            )
 
             # Beneficiário atual do item (para transferência, usa "Titular" se estiver vazio)
-            benef_item_bruto = str(item.get('Beneficiário', item.get('Beneficiario', ''))).strip()
+            benef_item_bruto = str(item.get("Beneficiário", item.get("Beneficiario", ""))).strip()
             if benef_item_bruto in ("", "N/D", "nan", "None"):
                 benef_item_bruto = "Titular" if eh_transf else ""
 
             # Coleta todos os beneficiários únicos já cadastrados na base
             beneficiarios_existentes = []
-            if 'Beneficiário' in df_base.columns:
-                beneficiarios_existentes = df_base['Beneficiário'].dropna().astype(str).str.strip().unique().tolist()
-            elif 'Beneficiario' in df_base.columns:
-                beneficiarios_existentes = df_base['Beneficiario'].dropna().astype(str).str.strip().unique().tolist()
-            
-            beneficiarios_existentes = sorted([b for b in beneficiarios_existentes if b and b != 'N/D'])
+            if "Beneficiário" in df_base.columns:
+                beneficiarios_existentes = (
+                    df_base["Beneficiário"].dropna().astype(str).str.strip().unique().tolist()
+                )
+            elif "Beneficiario" in df_base.columns:
+                beneficiarios_existentes = (
+                    df_base["Beneficiario"].dropna().astype(str).str.strip().unique().tolist()
+                )
+
+            beneficiarios_existentes = sorted(
+                [b for b in beneficiarios_existentes if b and b != "N/D"]
+            )
             val_benef_atual = "" if eh_transf else benef_item_bruto
-            
+
             if val_benef_atual and val_benef_atual not in beneficiarios_existentes:
                 beneficiarios_existentes.insert(0, val_benef_atual)
-            
+
             if not beneficiarios_existentes:
                 beneficiarios_existentes = [val_benef_atual if val_benef_atual else "Geral"]
 
             try:
-                idx_benef = beneficiarios_existentes.index(val_benef_atual) if val_benef_atual in beneficiarios_existentes else 0
+                idx_benef = (
+                    beneficiarios_existentes.index(val_benef_atual)
+                    if val_benef_atual in beneficiarios_existentes
+                    else 0
+                )
             except (ValueError, TypeError):
                 idx_benef = 0
 
             status_opcoes = ["Pago", "Pendente"]
-            index_status = status_opcoes.index(item['Status']) if item['Status'] in status_opcoes else 0
+            index_status = (
+                status_opcoes.index(item["Status"]) if item["Status"] in status_opcoes else 0
+            )
 
-            comp_atual_str = str(item.get('Comprovante', '') or '').strip()
+            comp_atual_str = str(item.get("Comprovante", "") or "").strip()
             if comp_atual_str.lower() in ("nan", "none"):
                 comp_atual_str = ""
 
             container_edicao = st.container()
             with container_edicao:
-                
                 # --- CAMPOS DINÂMICOS CONFORME O TIPO DE LANÇAMENTO ---
                 if eh_transf:
                     benef_transf_exibicao = benef_item_bruto or "Titular"
@@ -1746,93 +1809,173 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     st.info(
                         f"🔄 **Editando Transferência**\n\n"
                         f"*{item.get('Descrição', '')}*\n"
-                        f"* De: **{item.get('Banco', '')}** | Beneficiário: **{benef_transf_exibicao}** | Valor original: **R$ {item.get('Valor', '')}**"
+                        f"* De: **{item.get('Banco', '')}** | Beneficiário: **{benef_transf_exibicao}** | "
+                        f"Valor original: **R$ {item.get('Valor', '')}**"
                     )
-                    
+
                     st.markdown("")
-                    ed_dat = st.date_input("Alterar Vencimento:", value=data_atual_dt, format="DD/MM/YYYY", key=f"ed_dat_{item_id}")
-                    
+                    ed_dat = st.date_input(
+                        "Alterar Vencimento:",
+                        value=data_atual_dt,
+                        format="DD/MM/YYYY",
+                        key=f"ed_dat_{item_id}",
+                    )
+
                     st.markdown("")
-                    ed_val = st.number_input("Alterar Valor:", value=float(item['V_Num']), step=0.01, format="%.2f", key=f"ed_val_{item_id}")
-                    
-                    ed_desc = item['Descrição']
+                    ed_val = st.number_input(
+                        "Alterar Valor:",
+                        value=float(item["V_Num"]),
+                        step=0.01,
+                        format="%.2f",
+                        key=f"ed_val_{item_id}",
+                    )
+
+                    ed_desc = item["Descrição"]
                     ed_benef = benef_transf_exibicao
-                    val_cat = str(item.get('Categoria', ''))
-                    val_tipo = str(item.get('Tipo', ''))
-                    val_bnc = str(item.get('Banco', ''))
+                    val_cat = str(item.get("Categoria", ""))
+                    val_tipo = str(item.get("Tipo", ""))
+                    val_bnc = str(item.get("Banco", ""))
                     ed_cat, ed_tipo, ed_bnc = val_cat, val_tipo, val_bnc
-                    ed_sta = item.get('Status', 'Pago')
-                    
+                    ed_sta = item.get("Status", "Pago")
+
                 else:
                     st.markdown("")
-                    ed_dat = st.date_input("Alterar Vencimento:", value=data_atual_dt, format="DD/MM/YYYY", key=f"ed_dat_{item_id}")
-                    
+                    ed_dat = st.date_input(
+                        "Alterar Vencimento:",
+                        value=data_atual_dt,
+                        format="DD/MM/YYYY",
+                        key=f"ed_dat_{item_id}",
+                    )
+
                     st.markdown("")
-                    ed_val = st.number_input("Alterar Valor:", value=float(item['V_Num']), step=0.01, format="%.2f", key=f"ed_val_{item_id}")
-                    
+                    ed_val = st.number_input(
+                        "Alterar Valor:",
+                        value=float(item["V_Num"]),
+                        step=0.01,
+                        format="%.2f",
+                        key=f"ed_val_{item_id}",
+                    )
+
                     st.markdown("")
-                    ed_desc = st.text_input("Alterar Descrição:", value=item['Descrição'], key=f"ed_desc_{item_id}")
-                    
+                    ed_desc = st.text_input(
+                        "Alterar Descrição:",
+                        value=item["Descrição"],
+                        key=f"ed_desc_{item_id}",
+                    )
+
                     st.markdown("")
-                    ed_benef = st.selectbox("Alterar Beneficiário:", beneficiarios_existentes, index=idx_benef, key=f"ed_benef_{item_id}")
-                    
+                    ed_benef = st.selectbox(
+                        "Alterar Beneficiário:",
+                        beneficiarios_existentes,
+                        index=idx_benef,
+                        key=f"ed_benef_{item_id}",
+                    )
+
                     # --- CATEGORIA COM PESQUISA ---
-                    categorias_existentes = sorted([c for c in df_base['Categoria'].dropna().astype(str).str.strip().unique().tolist() if c and c != 'N/D'])
-                    val_cat_atual = str(item.get('Categoria', '')).strip()
+                    categorias_existentes = sorted(
+                        [
+                            c
+                            for c in df_base["Categoria"].dropna().astype(str).str.strip().unique().tolist()
+                            if c and c != "N/D"
+                        ]
+                    )
+                    val_cat_atual = str(item.get("Categoria", "")).strip()
                     if val_cat_atual and val_cat_atual not in categorias_existentes:
                         categorias_existentes.insert(0, val_cat_atual)
                     if not categorias_existentes:
                         categorias_existentes = [val_cat_atual if val_cat_atual else "Geral"]
                     try:
-                        idx_cat = categorias_existentes.index(val_cat_atual) if val_cat_atual in categorias_existentes else 0
+                        idx_cat = (
+                            categorias_existentes.index(val_cat_atual)
+                            if val_cat_atual in categorias_existentes
+                            else 0
+                        )
                     except (ValueError, TypeError):
                         idx_cat = 0
 
                     st.markdown("")
-                    ed_cat = st.selectbox("Alterar Categoria:", categorias_existentes, index=idx_cat, key=f"ed_cat_{item_id}")
-                    
+                    ed_cat = st.selectbox(
+                        "Alterar Categoria:",
+                        categorias_existentes,
+                        index=idx_cat,
+                        key=f"ed_cat_{item_id}",
+                    )
+
                     # --- TIPO COM PESQUISA ---
-                    tipos_existentes = sorted([t for t in df_base['Tipo'].dropna().astype(str).str.strip().unique().tolist() if t and t != 'N/D'])
-                    val_tipo_atual = str(item.get('Tipo', '')).strip()
+                    tipos_existentes = sorted(
+                        [
+                            t
+                            for t in df_base["Tipo"].dropna().astype(str).str.strip().unique().tolist()
+                            if t and t != "N/D"
+                        ]
+                    )
+                    val_tipo_atual = str(item.get("Tipo", "")).strip()
                     if val_tipo_atual and val_tipo_atual not in tipos_existentes:
                         tipos_existentes.insert(0, val_tipo_atual)
                     if not tipos_existentes:
                         tipos_existentes = [val_tipo_atual if val_tipo_atual else "Despesa"]
                     try:
-                        idx_tipo = tipos_existentes.index(val_tipo_atual) if val_tipo_atual in tipos_existentes else 0
+                        idx_tipo = (
+                            tipos_existentes.index(val_tipo_atual)
+                            if val_tipo_atual in tipos_existentes
+                            else 0
+                        )
                     except (ValueError, TypeError):
                         idx_tipo = 0
 
                     st.markdown("")
-                    ed_tipo = st.selectbox("Alterar Tipo:", tipos_existentes, index=idx_tipo, key=f"ed_tipo_{item_id}")
-                    
+                    ed_tipo = st.selectbox(
+                        "Alterar Tipo:",
+                        tipos_existentes,
+                        index=idx_tipo,
+                        key=f"ed_tipo_{item_id}",
+                    )
+
                     # --- BANCO COM PESQUISA ---
                     bancos_existentes = []
                     try:
                         df_b_temp = carregar_bancos_manual_gs()
                         if not df_b_temp.empty:
-                            bancos_existentes = sorted(df_b_temp.iloc[:, 0].dropna().astype(str).str.strip().unique().tolist())
+                            bancos_existentes = sorted(
+                                df_b_temp.iloc[:, 0].dropna().astype(str).str.strip().unique().tolist()
+                            )
                     except Exception:
                         pass
-                    
-                    if not bancos_existentes and 'Banco' in df_base.columns:
-                        bancos_existentes = sorted(df_base['Banco'].dropna().astype(str).str.strip().unique().tolist())
-                    
-                    val_bnc_atual = str(item.get('Banco', '')).strip()
+
+                    if not bancos_existentes and "Banco" in df_base.columns:
+                        bancos_existentes = sorted(
+                            df_base["Banco"].dropna().astype(str).str.strip().unique().tolist()
+                        )
+
+                    val_bnc_atual = str(item.get("Banco", "")).strip()
                     if val_bnc_atual and val_bnc_atual not in bancos_existentes:
                         bancos_existentes.insert(0, val_bnc_atual)
                     if not bancos_existentes:
                         bancos_existentes = [val_bnc_atual if val_bnc_atual else "Geral"]
                     try:
-                        idx_bnc = bancos_existentes.index(val_bnc_atual) if val_bnc_atual in bancos_existentes else 0
+                        idx_bnc = (
+                            bancos_existentes.index(val_bnc_atual)
+                            if val_bnc_atual in bancos_existentes
+                            else 0
+                        )
                     except (ValueError, TypeError):
                         idx_bnc = 0
 
                     st.markdown("")
-                    ed_bnc = st.selectbox("Alterar Banco:", bancos_existentes, index=idx_bnc, key=f"ed_bnc_{item_id}")
-                    
+                    ed_bnc = st.selectbox(
+                        "Alterar Banco:",
+                        bancos_existentes,
+                        index=idx_bnc,
+                        key=f"ed_bnc_{item_id}",
+                    )
+
                     st.markdown("")
-                    ed_sta = st.selectbox("Status:", status_opcoes, index=index_status, key=f"ed_sta_{item_id}")
+                    ed_sta = st.selectbox(
+                        "Status:",
+                        status_opcoes,
+                        index=index_status,
+                        key=f"ed_sta_{item_id}",
+                    )
 
                 # --- 📎 COMPROVANTE (ANEXAR / SUBSTITUIR / REMOVER) ---
                 st.markdown("<br>", unsafe_allow_html=True)
@@ -1855,9 +1998,31 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                         key=f"chk_rm_comp_ed_{item_id}",
                     )
 
+                # --- 🔁 PARCELADOS: PROPAGAÇÃO (DESCRIÇÃO + COMPROVANTE) E EXCLUSÃO FINAL ---
+                propagar_serie = False
+                qtd_ultimas_excluir = 0
+                _, parc_atual_orig, parc_total_orig = _extrair_parcela_info(desc_atual_str)
+                eh_parcelado = parc_total_orig is not None and parc_total_orig > 1
+
+                if not eh_transf and eh_parcelado:
+                    st.markdown("")
+                    propagar_serie = st.checkbox(
+                        "🔁 Propagar Descrição e Comprovante (desta parcela em diante)",
+                        value=True,
+                        key=f"chk_prop_serie_{item_id}",
+                    )
+                    qtd_ultimas_excluir = st.number_input(
+                        "Excluir últimas N parcelas (0 = só esta)",
+                        min_value=0,
+                        max_value=max(1, parc_total_orig - 1),
+                        value=0,
+                        step=1,
+                        key=f"num_del_ult_{item_id}",
+                    )
+
                 st.markdown("<br>", unsafe_allow_html=True)
                 col_ed1, col_ed2 = st.columns(2)
-                
+
                 submitted_atualizar = col_ed1.button("💾 ATUALIZAR", key=f"btn_upd_{item_id}")
                 submitted_excluir = col_ed2.button("🚨 EXCLUIR", key=f"btn_del_{item_id}")
 
@@ -1865,54 +2030,101 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     id_alvo = int(float(item_id))
                     todos_registros = ws_base.get_all_values()
                     linhas_para_atualizar = []
-                    
+                    linha_alvo_idx = None
+
                     for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
                         try:
                             if len(row_values) >= 9:
                                 row_id = int(float(row_values[8]))
                                 if row_id == id_alvo:
-                                    linhas_para_atualizar.append(idx_linha)
-                                    
+                                    linha_alvo_idx = idx_linha
+                                    if idx_linha not in linhas_para_atualizar:
+                                        linhas_para_atualizar.append(idx_linha)
+
                                 if eh_transf and len(row_values) >= 3:
-                                    if row_values[2] == item.get('Descrição', ''):
+                                    if row_values[2] == item.get("Descrição", ""):
                                         if idx_linha not in linhas_para_atualizar:
-                                            val_limpo_row = row_values[1].replace('R$', '').replace('.', '').replace(',', '.').strip()
-                                            if float(val_limpo_row or 0) == float(item.get('V_Num', 0)):
+                                            val_limpo_row = _parse_valor_br(row_values[1])
+                                            if val_limpo_row == round(float(item.get("V_Num", 0)), 2):
                                                 linhas_para_atualizar.append(idx_linha)
                         except Exception:
                             pass
-                    
-                    if not linhas_para_atualizar:
-                        linhas_para_atualizar = [int(float(item.get('linha_planilha', id_alvo)))]
+
+                    if linha_alvo_idx is None:
+                        linha_alvo_idx = int(float(item.get("linha_planilha", id_alvo)))
+                        if linha_alvo_idx not in linhas_para_atualizar:
+                            linhas_para_atualizar.append(linha_alvo_idx)
+
+                    # Assinatura interna baseada nos dados ORIGINAIS antes de sobrescrever
+                    row_alvo_orig = (
+                        todos_registros[linha_alvo_idx - 1]
+                        if linha_alvo_idx - 1 < len(todos_registros)
+                        else []
+                    )
+                    chave_orig, p_atual_orig, p_total_orig = _assinatura_parcela_row(
+                        row_alvo_orig, item
+                    )
+                    data_alvo_orig = _parse_data_br(
+                        row_alvo_orig[0] if len(row_alvo_orig) > 0 else venc_bruto
+                    )
+
+                    linhas_propagacao_desc_comp = set()
+                    if (not eh_transf) and propagar_serie and p_total_orig:
+                        for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
+                            chave_row, p_atual_row, _ = _assinatura_parcela_row(row_values)
+                            if chave_row == chave_orig:
+                                dt_row = _parse_data_br(
+                                    row_values[0] if len(row_values) > 0 else ""
+                                )
+                                if p_atual_orig is not None and p_atual_row is not None:
+                                    if p_atual_row >= p_atual_orig:
+                                        linhas_propagacao_desc_comp.add(idx_linha)
+                                elif dt_row >= data_alvo_orig:
+                                    linhas_propagacao_desc_comp.add(idx_linha)
+
+                        linhas_propagacao_desc_comp.add(linha_alvo_idx)
 
                     novo_comp_salvo = ""
                     if anexo_ed_mob is not None:
                         try:
-                            novo_comp_salvo = salvar_comprovante_leve(anexo_ed_mob, str(id_alvo), ed_dat)
+                            novo_comp_salvo = salvar_comprovante_leve(
+                                anexo_ed_mob, str(id_alvo), ed_dat
+                            )
                         except Exception as e:
-                            st.warning(f"⚠️ Alterações salvas, mas não foi possível anexar o comprovante: {e}")
+                            st.warning(
+                                f"⚠️ Alterações salvas, mas não foi possível anexar o comprovante: {e}"
+                            )
                             novo_comp_salvo = ""
 
+                    # 1) Atualiza o lançamento selecionado (mantendo regras originais)
                     for linha_id in linhas_para_atualizar:
                         row_atual = todos_registros[linha_id - 1]
-                        orig_cat = row_atual[3] if len(row_atual) > 3 else ''
-                        orig_tipo = row_atual[4] if len(row_atual) > 4 else ''
-                        orig_banco = row_atual[5] if len(row_atual) > 5 else ''
-                        orig_benef = row_atual[9].strip() if len(row_atual) > 9 and row_atual[9] else ''
-                        orig_comp = row_atual[12].strip() if len(row_atual) > 12 and row_atual[12] else ''
+                        orig_cat = row_atual[3] if len(row_atual) > 3 else ""
+                        orig_tipo = row_atual[4] if len(row_atual) > 4 else ""
+                        orig_banco = row_atual[5] if len(row_atual) > 5 else ""
+                        orig_benef = (
+                            row_atual[9].strip() if len(row_atual) > 9 and row_atual[9] else ""
+                        )
+                        orig_comp = (
+                            row_atual[12].strip() if len(row_atual) > 12 and row_atual[12] else ""
+                        )
 
                         ws_base.update_cell(linha_id, 1, f"'{ed_dat.strftime('%d/%m/%Y')}")
-                        v_str_ed = f"'{ed_val:.2f}".replace('.', ',')
+                        v_str_ed = f"'{ed_val:.2f}".replace(".", ",")
                         ws_base.update_cell(linha_id, 2, v_str_ed)
                         ws_base.update_cell(linha_id, 3, ed_desc)
-                        
+
                         if eh_transf:
                             benef_final_transf = orig_benef or ed_benef or "Titular"
                             ws_base.update_cell(linha_id, 4, orig_cat)
                             ws_base.update_cell(linha_id, 5, orig_tipo)
                             ws_base.update_cell(linha_id, 6, orig_banco)
                             ws_base.update_cell(linha_id, 10, benef_final_transf)
-                            comp_final_linha = novo_comp_salvo if novo_comp_salvo else ("" if remover_comp_ed else orig_comp)
+                            comp_final_linha = (
+                                novo_comp_salvo
+                                if novo_comp_salvo
+                                else ("" if remover_comp_ed else orig_comp)
+                            )
                         else:
                             ws_base.update_cell(linha_id, 4, ed_cat)
                             ws_base.update_cell(linha_id, 5, ed_tipo)
@@ -1924,45 +2136,103 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                                 comp_final_linha = ""
                             else:
                                 comp_final_linha = orig_comp
-                        
+
                         ws_base.update_cell(linha_id, 7, ed_sta)
                         ws_base.update_cell(linha_id, 13, comp_final_linha)
+
+                    # 2) Propaga APENAS Descrição e Comprovante nas parcelas irmãs da assinatura
+                    for linha_id in sorted(linhas_propagacao_desc_comp):
+                        if linha_id in linhas_para_atualizar:
+                            continue
+                        row_irm = todos_registros[linha_id - 1]
+                        desc_irm = row_irm[2] if len(row_irm) > 2 else ""
+                        orig_comp_irm = (
+                            row_irm[12].strip() if len(row_irm) > 12 and row_irm[12] else ""
+                        )
+
+                        _, p_irm, p_tot_irm = _extrair_parcela_info(desc_irm)
+                        _, p_novo, _ = _extrair_parcela_info(ed_desc)
+                        if p_irm and p_tot_irm and not p_novo:
+                            nova_desc_irm = f"{ed_desc.strip()} {p_irm}/{p_tot_irm}"
+                        else:
+                            nova_desc_irm = ed_desc
+
+                        ws_base.update_cell(linha_id, 3, nova_desc_irm)
+
+                        if novo_comp_salvo:
+                            ws_base.update_cell(linha_id, 13, novo_comp_salvo)
+                        elif remover_comp_ed:
+                            ws_base.update_cell(linha_id, 13, "")
+                        else:
+                            ws_base.update_cell(linha_id, 13, orig_comp_irm)
 
                     st.session_state[f"up_comp_ed_ver_{item_id}"] = up_ver_ed + 1
                     st.toast("✅ Atualização sincronizada com segurança!", icon="💰")
                     st.session_state["abrir_expander"] = True
                     atualizar_sessao()
                     st.rerun()
-                    
+
                 if submitted_excluir:
                     id_alvo = int(float(item_id))
                     todos_registros = ws_base.get_all_values()
                     linhas_para_excluir = []
-                    
-                    # Se for transferência, procura as duas pontas para excluir junto (mesma descrição e valor)
-                    for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
-                        try:
-                            if len(row_values) >= 9:
-                                row_id = int(float(row_values[8]))
-                                if row_id == id_alvo:
-                                    linhas_para_excluir.append(idx_linha)
-                                    
-                                if eh_transf and len(row_values) >= 3:
-                                    if row_values[2] == item.get('Descrição', ''):
-                                        if idx_linha not in linhas_para_excluir:
-                                            val_limpo_row = row_values[1].replace('R$', '').replace('.', '').replace(',', '.').strip()
-                                            if float(val_limpo_row or 0) == float(item.get('V_Num', 0)):
-                                                linhas_para_excluir.append(idx_linha)
-                        except:
-                            pass
-                    
+
+                    if (not eh_transf) and qtd_ultimas_excluir > 0:
+                        row_alvo_orig = None
+                        for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
+                            try:
+                                if len(row_values) >= 9 and int(float(row_values[8])) == id_alvo:
+                                    row_alvo_orig = row_values
+                                    break
+                            except Exception:
+                                pass
+
+                        chave_orig, _, _ = _assinatura_parcela_row(row_alvo_orig or [], item)
+                        candidatos_serie = []
+                        for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
+                            chave_row, p_atual_row, _ = _assinatura_parcela_row(row_values)
+                            if chave_row == chave_orig:
+                                dt_row = _parse_data_br(
+                                    row_values[0] if len(row_values) > 0 else ""
+                                )
+                                ordem_key = (
+                                    p_atual_row if p_atual_row is not None else 9999,
+                                    dt_row,
+                                    idx_linha,
+                                )
+                                candidatos_serie.append((ordem_key, idx_linha))
+
+                        candidatos_serie.sort(key=lambda x: x[0])
+                        ultimas = [
+                            idx for _, idx in candidatos_serie[-int(qtd_ultimas_excluir) :]
+                        ]
+                        linhas_para_excluir.extend(ultimas)
+                    else:
+                        for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
+                            try:
+                                if len(row_values) >= 9:
+                                    row_id = int(float(row_values[8]))
+                                    if row_id == id_alvo:
+                                        linhas_para_excluir.append(idx_linha)
+
+                                    if eh_transf and len(row_values) >= 3:
+                                        if row_values[2] == item.get("Descrição", ""):
+                                            if idx_linha not in linhas_para_excluir:
+                                                val_limpo_row = _parse_valor_br(row_values[1])
+                                                if val_limpo_row == round(
+                                                    float(item.get("V_Num", 0)), 2
+                                                ):
+                                                    linhas_para_excluir.append(idx_linha)
+                            except Exception:
+                                pass
+
                     if linhas_para_excluir:
-                        for linha_id in sorted(list(set(linhas_para_excluir)), reverse=True):
+                        for linha_id in sorted(set(linhas_para_excluir), reverse=True):
                             try:
                                 ws_base.delete_rows(linha_id)
-                            except:
+                            except Exception:
                                 pass
-                    
+
                     st.toast("✅ Lançamento excluído com sucesso!", icon="💰")
                     st.session_state["abrir_expander"] = True
                     atualizar_sessao()
