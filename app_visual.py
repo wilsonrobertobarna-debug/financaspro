@@ -2210,7 +2210,7 @@ if "💰" in st.session_state.page:
         with g2:
            with g2:
             st.write("### 📊 Fluxo Mensal (3 Meses)")
-            
+
             # Cálculo dos 3 meses a partir do mês selecionado
             # Gera os 3 meses anteriores até o (ano_sel_int, mes_sel_int) atual
             janela_ym = []
@@ -2223,52 +2223,92 @@ if "💰" in st.session_state.page:
                     m_tmp -= 1
             janela_ym.reverse()
 
-            filtro_lista = [f"{m_j:02d}/{a_j:04d}" for a_j, m_j in janela_ym] + [f"{m_j:02d}/{str(a_j)[-2:]}" for a_j, m_j in janela_ym]
-            df_fluxo = df_base[df_base["Mes_Ano"].astype(str).str.strip().isin(filtro_lista)].copy()            
+            mapa_rotulo_ym = {
+                f"{m_j:02d}/{a_j:04d}": f"{m_j:02d}/{str(a_j)[-2:]}"
+                for a_j, m_j in janela_ym
+            }
+            for a_j, m_j in janela_ym:
+                r2 = f"{m_j:02d}/{str(a_j)[-2:]}"
+                mapa_rotulo_ym[r2] = r2
+
+            ordem_ym_map = {
+                f"{m_j:02d}/{str(a_j)[-2:]}": a_j * 100 + m_j
+                for a_j, m_j in janela_ym
+            }
+            rotulos_ordenados = [f"{m_j:02d}/{str(a_j)[-2:]}" for a_j, m_j in janela_ym]
+
+            mes_ano_raw = df_base["Mes_Ano"].astype(str).str.strip()
+            df_fluxo = df_base[mes_ano_raw.isin(mapa_rotulo_ym.keys())].copy()
+
             # 🔒 EXCLUI AS TRANSFERÊNCIAS NORMAIS, MAS MANTÉM AS PENDENTES
             if not df_fluxo.empty:
-                if 'Categoria' in df_fluxo.columns and 'Status' in df_fluxo.columns:
-                    # Identifica se é transferência (com ou sem acento)
-                    is_transf = df_fluxo['Categoria'].astype(str).str.lower().str.normalize('NFKD').str.encode('ascii', errors='ignore').str.decode('utf-8').str.contains('transferencia', na=False)
-                    
-                    # Identifica se o status é pendente
-                    is_pendente = df_fluxo['Status'].astype(str).str.lower().str.contains('pendente', na=False)
-                    
-                    # Mantém na base do gráfico: o que não é transferência OU o que é pendente
+                if "Categoria" in df_fluxo.columns and "Status" in df_fluxo.columns:
+                    is_transf = (
+                        df_fluxo["Categoria"]
+                        .astype(str)
+                        .str.lower()
+                        .str.normalize("NFKD")
+                        .str.encode("ascii", errors="ignore")
+                        .str.decode("utf-8")
+                        .str.contains("transferencia", na=False)
+                    )
+                    is_pendente = (
+                        df_fluxo["Status"]
+                        .astype(str)
+                        .str.lower()
+                        .str.contains("pendente", na=False)
+                    )
                     df_fluxo = df_fluxo[(~is_transf) | (is_pendente)]
-            
-            # Prepara os dados para o gráfico
-            df_f = df_fluxo.groupby(['Mes_Ano', 'Tipo'])['V_Num'].sum().reset_index()
-            
+
+            if not df_fluxo.empty:
+                df_fluxo["Periodo_Ord"] = (
+                    df_fluxo["Mes_Ano"].astype(str).str.strip().map(mapa_rotulo_ym)
+                )
+                df_fluxo["_ym_ord"] = df_fluxo["Periodo_Ord"].map(ordem_ym_map)
+
+                # Prepara os dados para o gráfico
+                df_f = (
+                    df_fluxo.groupby(["Periodo_Ord", "_ym_ord", "Tipo"], as_index=False)["V_Num"]
+                    .sum()
+                    .sort_values(["_ym_ord", "Tipo"])
+                )
+            else:
+                df_f = pd.DataFrame(columns=["Periodo_Ord", "_ym_ord", "Tipo", "V_Num"])
+
             if not df_f.empty:
-                # Gráfico com cores fixas, layout limpo e valores nas barras
                 fig_fluxo = px.bar(
-                    df_f, 
-                    x='Mes_Ano', 
-                    y='V_Num', 
-                    color='Tipo', 
-                    barmode='group',
+                    df_f,
+                    x="Periodo_Ord",
+                    y="V_Num",
+                    color="Tipo",
+                    barmode="group",
+                    category_orders={"Periodo_Ord": rotulos_ordenados},
                     color_discrete_map={
-                        'Receita': '#2ecc71', 
-                        'Despesa': '#e74c3c', 
-                        'Rendimento': '#3498db'
+                        "Receita": "#2ecc71",
+                        "Despesa": "#e74c3c",
+                        "Rendimento": "#3498db",
                     },
-                    text_auto='.2s'
+                    text_auto=".2s",
+                )
+                fig_fluxo.update_xaxes(
+                    type="category",
+                    categoryorder="array",
+                    categoryarray=rotulos_ordenados,
+                    title="",
                 )
                 fig_fluxo.update_layout(
-                    height=350, 
+                    height=350,
                     margin=dict(t=30, b=10, l=0, r=0),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 )
-                
-                # Exibe o gráfico definitivo e travado para rolar a tela no celular
+
                 st.plotly_chart(
-                    fig_fluxo, 
+                    fig_fluxo,
                     use_container_width=True,
                     config={
-                        'staticPlot': True,
-                        'displayModeBar': False
-                    }
+                        "staticPlot": True,
+                        "displayModeBar": False,
+                    },
                 )
             else:
                 st.info("Aguardando dados para o período...")
