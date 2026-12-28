@@ -2010,14 +2010,19 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                         "🔁 Propagar Descrição e Comprovante (desta parcela em diante)",
                         value=True,
                         key=f"chk_prop_serie_{item_id}",
+                  propagar_serie = st.checkbox(
+                        "🔁 Propagar Descrição e Comprovante (em todas as parcelas)",
+                        value=True,
+                        key=f"chk_prop_serie_{item_id}",
                     )
-                    n_excluir_ultimas = st.number_input(
-                    "Excluir últimas N parcelas (0 = só esta)",
-                    min_value=0,
-                    max_value=99,
-                    value=0,
-                    step=1,
-                )
+                    qtd_ultimas_excluir = st.number_input(
+                        "Excluir últimas N parcelas (0 = só esta)",
+                        min_value=0,
+                        max_value=99,
+                        value=0,
+                        step=1,
+                        key=f"num_del_ult_{item_id}",
+                    )
                 st.markdown("<br>", unsafe_allow_html=True)
                 col_ed1, col_ed2 = st.columns(2)
 
