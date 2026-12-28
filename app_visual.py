@@ -6267,6 +6267,7 @@ if aba == "📊 Análises & Configurações":
                 y=valores_meses,
                 text=[m_fmt(v) for v in valores_meses],
                 textposition='outside',
+                cliponaxis=False,
                 marker_color='#3498db',
                 name='Gasto Mensal'
             ))
@@ -6280,22 +6281,33 @@ if aba == "📊 Análises & Configurações":
                     annotation_position="top left"
                 )
 
-            maior_valor = max(max(valores_meses), meta_cartao_alvo)
-            max_y = maior_valor * 1.25 if maior_valor > 0 else 100.0
+            maior_valor = max(max(valores_meses), meta_cartao_alvo) if valores_meses else meta_cartao_alvo
+            max_y = maior_valor * 1.28 if maior_valor > 0 else 100.0
 
             fig_cartao.update_layout(
-                title=f"Comparativo Trimestral — {cartao_selecionado} ({mes_c1}, {mes_c2} e {mes_c3})",
-                yaxis=dict(range=[0, max_y], title="Valor (R$)"),
-                xaxis=dict(title="Meses Selecionados", type="category"),
+                title=dict(
+                    text=f"Comparativo Trimestral — {cartao_selecionado}",
+                    font=dict(size=15),
+                    x=0.02,
+                ),
+                yaxis=dict(range=[0, max_y], title="Valor (R$)", fixedrange=True),
+                xaxis=dict(title=f"{mes_c1}, {mes_c2} e {mes_c3}", type="category", fixedrange=True),
                 template="plotly_dark",
                 plot_bgcolor='rgba(0,0,0,0)',
                 paper_bgcolor='rgba(0,0,0,0)',
                 height=380,
-                margin=dict(l=20, r=20, t=55, b=20)
+                dragmode=False,
+                margin=dict(l=12, r=12, t=60, b=28),
             )
 
+            config_cartao = {
+                "displayModeBar": False,
+                "scrollZoom": False,
+                "doubleClick": False,
+            }
+
             with st.container(border=True):
-                st.plotly_chart(fig_cartao, use_container_width=True)
+                st.plotly_chart(fig_cartao, use_container_width=True, config=config_cartao)
 
             # =========================================================================
             # 📂 DETALHAMENTO POR CATEGORIA NO TRIMESTRE SELECIONADO
