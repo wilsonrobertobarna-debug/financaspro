@@ -2071,16 +2071,9 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     linhas_propagacao_desc_comp = set()
                     if (not eh_transf) and propagar_serie and p_total_orig:
                         for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
-                            chave_row, p_atual_row, _ = _assinatura_parcela_row(row_values)
+                            chave_row, _, _ = _assinatura_parcela_row(row_values)
                             if chave_row == chave_orig:
-                                dt_row = _parse_data_br(
-                                    row_values[0] if len(row_values) > 0 else ""
-                                )
-                                if p_atual_orig is not None and p_atual_row is not None:
-                                    if p_atual_row >= p_atual_orig:
-                                        linhas_propagacao_desc_comp.add(idx_linha)
-                                elif dt_row >= data_alvo_orig:
-                                    linhas_propagacao_desc_comp.add(idx_linha)
+                                linhas_propagacao_desc_comp.add(idx_linha)
 
                         linhas_propagacao_desc_comp.add(linha_alvo_idx)
 
