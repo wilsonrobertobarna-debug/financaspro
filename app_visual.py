@@ -2011,15 +2011,15 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                         value=True,
                         key=f"chk_prop_serie_{item_id}",
                     )
-                    qtd_ultimas_excluir = st.number_input(
+                    max_excluir = len(parcelas_da_serie) if parcelas_da_serie else p_total_orig
+
+                    n_excluir_ultimas = st.number_input(
                         "Excluir últimas N parcelas (0 = só esta)",
                         min_value=0,
-                        max_value=max(1, parc_total_orig - 1),
+                        max_value=max(1, int(max_excluir)),
                         value=0,
                         step=1,
-                        key=f"num_del_ult_{item_id}",
                     )
-
                 st.markdown("<br>", unsafe_allow_html=True)
                 col_ed1, col_ed2 = st.columns(2)
 
