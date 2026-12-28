@@ -2169,7 +2169,7 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                     todos_registros = ws_base.get_all_values()
                     linhas_para_excluir = []
 
-                    if (not eh_transf) and qtd_ultimas_excluir > 0:
+                    if (not eh_transf) and int(qtd_ultimas_excluir) > 0:
                         row_alvo_orig = None
                         for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
                             try:
@@ -2195,10 +2195,15 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                                 candidatos_serie.append((ordem_key, idx_linha))
 
                         candidatos_serie.sort(key=lambda x: x[0])
-                        ultimas = [
-                            idx for _, idx in candidatos_serie[-int(qtd_ultimas_excluir) :]
-                        ]
-                        linhas_para_excluir.extend(ultimas)
+                        if candidatos_serie:
+                            ultimas = [
+                                idx for _, idx in candidatos_serie[-int(qtd_ultimas_excluir) :]
+                            ]
+                            linhas_para_excluir.extend(ultimas)
+                        else:
+                            linhas_para_excluir.append(
+                                int(float(item.get("linha_planilha", id_alvo)))
+                            )
                     else:
                         for idx_linha, row_values in enumerate(todos_registros[1:], start=2):
                             try:
