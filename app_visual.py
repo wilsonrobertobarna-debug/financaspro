@@ -2007,10 +2007,6 @@ with st.sidebar.expander("⚙️ Ajustar Lançamento", expanded=st.session_state
                 if not eh_transf and eh_parcelado:
                     st.markdown("")
                     propagar_serie = st.checkbox(
-                        "🔁 Propagar Descrição e Comprovante (desta parcela em diante)",
-                        value=True,
-                        key=f"chk_prop_serie_{item_id}",
-                  propagar_serie = st.checkbox(
                         "🔁 Propagar Descrição e Comprovante (em todas as parcelas)",
                         value=True,
                         key=f"chk_prop_serie_{item_id}",
