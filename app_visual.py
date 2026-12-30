@@ -3953,18 +3953,32 @@ elif "🐾" in aba:
             from datetime import datetime
             mes_atual = datetime.now().strftime("%m/%Y")  # Fallback de emergência
             
-    df_pet = df_base[df_base['Categoria'].str.contains('Pet|Milo|Bolt', case=False, na=False) | 
-                     df_base['Descrição'].str.contains('Pet|Milo|Bolt', case=False, na=False)].copy()
+    # --- FILTRO BLINDADO DOS PETS (SEM VAZAR "MERCADO" NEM SUBSTRINGS COMO "TAPETE") ---
+    cat_s = df_base['Categoria'].fillna('').astype(str).str.strip()
+    desc_s = df_base['Descrição'].fillna('').astype(str).str.strip()
+
+    mask_cat_pet = cat_s.str.contains(r'(?i)\bpet\b|milo|bolt', regex=True, na=False)
+    mask_desc_pet = desc_s.str.contains(r'(?i)\bpet\b|\bmilo\b|\bbolt\b', regex=True, na=False)
+    mask_mercado = cat_s.str.contains(r'(?i)^mercado$', regex=True, na=False)
+
+    df_pet = df_base[(mask_cat_pet | mask_desc_pet) & (~mask_mercado)].copy()
     
     if not df_pet.empty:
         # Filtra os dados com segurança
         df_pet_mes = df_pet[(df_pet['Mes_Ano'] == mes_atual) & (df_pet['Status'].str.lower() == 'pago')]
         gasto_total_mes = df_pet_mes['V_Num'].sum()
         
-        df_milo = df_pet[df_pet['Descrição'].str.contains('Milo', case=False, na=False) | 
-                          df_pet['Categoria'].str.contains('Milo', case=False, na=False)]
-        df_bolt = df_pet[df_pet['Descrição'].str.contains('Bolt', case=False, na=False) | 
-                          df_pet['Categoria'].str.contains('Bolt', case=False, na=False)]
+        cat_pet = df_pet['Categoria'].fillna('').astype(str)
+        desc_pet = df_pet['Descrição'].fillna('').astype(str)
+
+        df_milo = df_pet[
+            desc_pet.str.contains(r'(?i)\bmilo\b', regex=True, na=False) | 
+            cat_pet.str.contains(r'(?i)\bmilo\b', regex=True, na=False)
+        ]
+        df_bolt = df_pet[
+            desc_pet.str.contains(r'(?i)\bbolt\b', regex=True, na=False) | 
+            cat_pet.str.contains(r'(?i)\bbolt\b', regex=True, na=False)
+        ]
         
         m_milo = df_milo[(df_milo['Mes_Ano'] == mes_atual) & (df_milo['Status'].str.lower() == 'pago')]['V_Num'].sum()
         m_bolt = df_bolt[(df_bolt['Mes_Ano'] == mes_atual) & (df_bolt['Status'].str.lower() == 'pago')]['V_Num'].sum()
@@ -4059,7 +4073,6 @@ elif "🐾" in aba:
                     st.error(f"🔴 Vacina atrasada há {abs(dias_bolt)} dias!")
 
         st.divider()
-
         
         st.subheader("🔍 Lançamentos dos Meninos")
         
@@ -4120,8 +4133,7 @@ elif "🐾" in aba:
         else:
             st.info("Nenhum lançamento encontrado para esse filtro.")
     else:
-        st.info("Nenhum lançamento encontrado para os meninos ainda. Faça um lançamento usando a categoria Pet!")   
-
+        st.info("Nenhum lançamento encontrado para os meninos ainda. Faça um lançamento usando a categoria Pet!")
 
     
 elif "🚗" in aba:
